@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>הציונים והמבחנים שלי</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef2f5;--card:#fff;--ink:#14202b;--mut:#5d6b78;--acc:#0f766e;--accin:#fff;--line:#d5dde3;--bad:#b42318;--ok:#0f766e}
+@media(prefers-color-scheme:dark){:root{--bg:#10161c;--card:#18212a;--ink:#e8eef3;--mut:#93a1ae;--acc:#2dd4bf;--accin:#06201d;--line:#2a3743;--bad:#ff8a7a;--ok:#2dd4bf}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Heebo,"Segoe UI",Arial,sans-serif;line-height:1.5}
+#v{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:1.6rem;font-weight:800;margin:0 0 4px}
+.m{color:var(--mut);font-size:.9rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:12px 0}
+.narrow{max-width:400px;margin:12vh auto 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.top{display:flex;justify-content:space-between;align-items:center;padding:8px 0 4px}
+.tabs{display:flex;gap:8px;margin:8px 0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+label{display:block;margin:10px 0;font-weight:500;font-size:.92rem}
+input,select,textarea{width:100%;margin-top:4px;padding:10px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button{font:inherit;font-weight:700;padding:9px 16px;border:0;border-radius:6px;background:var(--acc);color:var(--accin);cursor:pointer}
+button.g{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.e{color:var(--bad);min-height:1.3em;font-size:.9rem;margin:6px 0}
+.sc{font-size:1.5rem;font-weight:800;color:var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{text-align:start;padding:7px 6px;border-bottom:1px solid var(--line)}
+@media print{.np,.top,.tabs{display:none!important}body{background:#fff;color:#000}.card{border:0}}
+</style>
+</head>
+<body>
+<div id="v"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
+<script>
+const SB_URL='https://uwopiauufspduysnbmwa.supabase.co';
+const SB_KEY='sb_publishable_Qu9Q5LK0AsafiM72o01faw__ieSevgE';
+const DOMAIN='school.example.com';
+const sb=supabase.createClient(SB_URL,SB_KEY);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const V=h=>{$('v').innerHTML=h};
+const kind=k=>k==='test'?'מבחן':'בוחן';
+let me,studs=[],cls=[];
+
+async function call(body){
+  const {data,error}=await sb.functions.invoke('school',{body});
+  if(error){let m=error.message;try{m=(await error.context.json()).error||m}catch(e){}return{err:m}}
+  return{data};
+}
+const hdr=t=>`<div class="top"><b>${esc(t)}</b><button class="g" onclick="out()">יציאה</button></div>`;
+async function out(){
+  try{await Promise.race([sb.auth.signOut({scope:'local'}),new Promise(r=>setTimeout(r,1500))])}catch(e){}
+  try{Object.keys(localStorage).filter(k=>k.startsWith('sb-')).forEach(k=>localStorage.removeItem(k))}catch(e){}
+  location.reload();
+}
+
+async function start(){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session)return loginView();
+  const {data:p,error:pe}=await sb.from('profiles').select('*').eq('id',session.user.id).single();
+  if(!p){await sb.auth.signOut();return loginView('לא ניתן לטעון את הפרופיל: '+(pe?(pe.code||'')+' '+pe.message:'לא נמצא'))}
+  me=p;
+  if(p.must_change)return pwView();
+  p.role==='admin'?adminView():studentView();
+}
+
+/* ---------- login ---------- */
+function loginView(m){
+  V(`<div class="card narrow"><h1>כניסה</h1><p class="m">הכנס שם משתמש וסיסמה</p>
+  <label>שם משתמש<input id="u" autocomplete="username" dir="ltr" placeholder="y11-01"></label>
+  <label>סיסמה<input id="p" type="password" autocomplete="current-password" dir="ltr"></label>
+  <div class="e" id="er">${esc(m||'')}</div><button onclick="login()">כניסה</button></div>`);
+  $('p').onkeydown=e=>{if(e.key==='Enter')login()};
+}
+async function login(){
+  const u=$('u').value.trim().toLowerCase(),p=$('p').value;
+  if(!u||!p)return;
+  const email=u.includes('@')?u:`${u}@${DOMAIN}`;
+  const {error}=await sb.auth.signInWithPassword({email,password:p});
+  if(error)return $('er').textContent=error.status===429?'יותר מדי ניסיונות. נסה שוב בעוד כמה דקות':'שם משתמש או סיסמה שגויים';
+  start();
+}
+
+/* ---------- first-time password ---------- */
+function pwView(){
+  V(`<div class="card narrow"><h1>שלום ${esc(me.full_name)}</h1>
+  <p class="m">זו הכניסה הראשונה שלך. בחר סיסמה אישית (לפחות 6 תווים) כדי לראות את הציונים.</p>
+  <label>סיסמה חדשה<input id="n1" type="password" autocomplete="new-password" dir="ltr"></label>
+  <label>הקלד שוב<input id="n2" type="password" autocomplete="new-password" dir="ltr"></label>
+  <div class="e" id="er"></div><div class="row"><button onclick="setPw()">שמור והמשך</button><button class="g" onclick="out()">יציאה</button></div></div>`);
+}
+async function setPw(){
+  const a=$('n1').value,b=$('n2').value,E=$('er');
+  if(a.length<6)return E.textContent='הסיסמה חייבת להכיל לפחות 6 תווים';
+  if(a!==b)return E.textContent='הסיסמאות לא זהות';
+  const r=await call({action:'set_password',password:a});
+  if(r.err)return E.textContent=r.err==='same_as_initial'?'אי אפשר להשתמש בקוד ההתחלתי. בחר סיסמה אחרת':'שגיאה: '+r.err;
+  start();
+}
+
+/* ---------- student ---------- */
+async function studentView(){
+  V(hdr(me.full_name)+'<h1>הציונים שלי</h1><div id="l" class="m">טוען...</div>');
+  const {data,error}=await sb.from('results').select('*').eq('student_id',me.id).order('created_at',{ascending:false});
+  if(error)return $('l').textContent='שגיאה בטעינה. נסה לרענן';
+  $('l').outerHTML=data.length?data.map(r=>`<div class="card row"><div><b>${esc(r.title)}</b><div class="m">${kind(r.kind)} · ${new Date(r.created_at).toLocaleDateString('he-IL')}</div></div>
+  <div class="sc">${r.score??'—'}${r.score!=null&&r.max_score?'/'+r.max_score:''}</div>
+  ${r.file_path?`<button onclick="openF('${esc(r.file_path)}')">צפייה בבחינה</button>`:''}</div>`).join(''):'<p class="m">עדיין אין ציונים להצגה.</p>';
+}
+async function openF(path){
+  const w=window.open('','_blank');
+  const {data,error}=await sb.storage.from('exams').createSignedUrl(path,300);
+  if(error||!data){if(w)w.close();return alert('לא ניתן לפתוח את הקובץ')}
+  if(w)w.location=data.signedUrl;else location.href=data.signedUrl;
+}
+
+/* ---------- admin ---------- */
+const tabs=[['up','העלאה'],['rs','ציונים'],['st','תלמידים']];
+async function adminView(t='up'){
+  const {data}=await sb.from('profiles').select('*').eq('role','student').order('username');
+  studs=data||[];cls=[...new Set(studs.map(s=>s.class_name))];
+  V(hdr('ניהול')+`<div class="tabs">${tabs.map(([k,n])=>`<button class="${k===t?'':'g'}" onclick="adminView('${k}')">${n}</button>`).join('')}</div><div id="t"></div>`);
+  ({up:upTab,rs:rsTab,st:stTab})[t]();
+}
+function pick(id){
+  return `<label>כיתה<select id="${id}c" onchange="fill('${id}')">${cls.map(c=>`<option>${esc(c)}</option>`).join('')}</select></label>
+  <label>תלמיד<select id="${id}s" ${id==='r'?'onchange="loadR()"':''}></select></label>`;
+}
+function fill(id){
+  const c=$(id+'c').value;
+  $(id+'s').innerHTML=studs.filter(s=>s.class_name===c).map(s=>`<option value="${s.id}">${esc(s.full_name)} (${esc(s.username)})</option>`).join('');
+  if(id==='r')loadR();
+}
+function upTab(){
+  if(!studs.length)return $('t').innerHTML='<p class="m">אין תלמידים עדיין. עבור ללשונית "תלמידים" כדי לייבא.</p>';
+  $('t').innerHTML=`<div class="card">${pick('u')}
+  <label>סוג<select id="k"><option value="test">מבחן</option><option value="quiz">בוחן</option></select></label>
+  <label>שם<input id="ti" placeholder="למשל: מבחן פרק 3"></label>
+  <div class="two"><label>ציון<input id="sc" type="number" step="any" dir="ltr"></label><label>מתוך<input id="mx" type="number" value="100" dir="ltr"></label></div>
+  <label>קובץ PDF (עד 5MB)<input id="f" type="file" accept="application/pdf"></label>
+  <div class="e" id="er"></div><button onclick="up()">העלה</button></div>`;
+  fill('u');
+}
+async function up(){
+  const E=$('er'),sid=$('us').value,ti=$('ti').value.trim(),f=$('f').files[0];
+  E.style.color='';
+  if(!sid||!ti)return E.textContent='חסר שם או תלמיד';
+  if(f&&(f.type!=='application/pdf'||f.size>5242880))return E.textContent='הקובץ חייב להיות PDF עד 5MB. סרוק ב-150-200 DPI';
+  E.textContent='שומר...';
+  let path=null;
+  if(f){path=`${sid}/${Date.now()}.pdf`;
+    const {error}=await sb.storage.from('exams').upload(path,f,{contentType:'application/pdf'});
+    if(error)return E.textContent='שגיאת העלאה: '+error.message}
+  const sc=$('sc').value;
+  const {error}=await sb.from('results').insert({student_id:sid,kind:$('k').value,title:ti,score:sc===''?null:+sc,max_score:+$('mx').value||100,file_path:path});
+  if(error){if(path)await sb.storage.from('exams').remove([path]);return E.textContent='שגיאה: '+error.message}
+  E.style.color='var(--ok)';E.textContent='נשמר ✓';
+  $('ti').value='';$('sc').value='';$('f').value='';
+}
+function rsTab(){
+  if(!studs.length)return $('t').innerHTML='<p class="m">אין תלמידים עדיין.</p>';
+  $('t').innerHTML=`<div class="card">${pick('r')}</div><div id="rl"></div>`;
+  fill('r');
+}
+async function loadR(){
+  const sid=$('rs').value;
+  if(!sid)return $('rl').innerHTML='';
+  const {data}=await sb.from('results').select('*').eq('student_id',sid).order('created_at',{ascending:false});
+  $('rl').innerHTML=(data||[]).map(r=>`<div class="card row"><div><b>${esc(r.title)}</b><div class="m">${kind(r.kind)} · ציון ${r.score??'—'}/${r.max_score??''}${r.file_path?' · יש קובץ':''}</div></div>
+  <button class="g" onclick="del('${r.id}','${esc(r.file_path||'')}')">מחיקה</button></div>`).join('')||'<p class="m">אין תוצאות לתלמיד הזה.</p>';
+}
+async function del(id,p){
+  if(!confirm('למחוק את התוצאה?'))return;
+  if(p)await sb.storage.from('exams').remove([p]);
+  await sb.from('results').delete().eq('id',id);
+  loadR();
+}
+function stTab(){
+  $('t').innerHTML=`<div class="card np"><b>ייבוא תלמידים</b><p class="m">קובץ CSV בפורמט: username,full_name,class_name</p>
+  <input id="cf" type="file" accept=".csv,text/csv"><label>או הדבק כאן<textarea id="ct" rows="4" dir="ltr"></textarea></label>
+  <div class="e" id="er"></div><button onclick="imp()">ייבא</button></div>
+  <div class="card"><div class="row"><b>תלמידים (${studs.length})</b><button class="g np" onclick="print()">הדפסה</button></div>
+  <table><tr><th>כיתה</th><th>שם משתמש</th><th>שם</th><th>מצב</th><th class="np"></th></tr>
+  ${studs.map(s=>`<tr><td>${esc(s.class_name)}</td><td dir="ltr">${esc(s.username)}</td><td>${esc(s.full_name)}</td><td>${s.must_change?'ממתין':'פעיל'}</td><td class="np"><button class="g" onclick="rst('${s.id}')">איפוס</button></td></tr>`).join('')}</table></div>`;
+  $('cf').onchange=async e=>{$('ct').value=await e.target.files[0].text()};
+}
+async function imp(){
+  const E=$('er');
+  const rows=$('ct').value.replace(/^\uFEFF/,'').split(/\r?\n/).map(l=>l.split(',').map(x=>x.trim()))
+    .filter(r=>r.length>=3&&r[0]&&r[0]!=='username').map(([username,full_name,class_name])=>({username,full_name,class_name}));
+  if(!rows.length)return E.textContent='לא נמצאו שורות תקינות';
+  E.textContent='מייבא...';
+  const r=await call({action:'create_students',students:rows});
+  if(r.err)return E.textContent='שגיאה: '+r.err;
+  const s=r.data.skipped;
+  alert(`נוצרו ${r.data.created.length} חשבונות. דולגו ${s.length}.`+(s.length?'\n'+s.map(x=>x.username+': '+x.reason).join('\n'):''));
+  adminView('st');
+}
+async function rst(id){
+  const s=studs.find(x=>x.id===id);
+  if(!confirm('לאפס את הסיסמה של '+s.full_name+'?'))return;
+  const r=await call({action:'reset_password',user_id:id});
+  alert(r.err?'שגיאה: '+r.err:'הסיסמה אופסה. התלמיד יבחר סיסמה חדשה בכניסה הבאה.');
+  adminView('st');
+}
+start();
+</script>
+</body>
+</html>
