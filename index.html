@@ -183,9 +183,12 @@ function stTab(){
   $('t').innerHTML=`<div class="card np"><b>ייבוא תלמידים</b><p class="m">קובץ CSV בפורמט: username,full_name,class_name</p>
   <input id="cf" type="file" accept=".csv,text/csv"><label>או הדבק כאן<textarea id="ct" rows="4" dir="ltr"></textarea></label>
   <div class="e" id="er"></div><button onclick="imp()">ייבא</button></div>
+  <div class="card np"><b>הוספת תלמיד</b>
+  <div class="two"><label>כיתה<input id="ac" placeholder="y11" dir="ltr" oninput="sug()"></label><label>שם משתמש<input id="au" placeholder="y11-23" dir="ltr"></label></div>
+  <label>שם מלא<input id="an"></label><div class="e" id="er2"></div><button onclick="addS()">הוסף</button></div>
   <div class="card"><div class="row"><b>תלמידים (${studs.length})</b><button class="g np" onclick="print()">הדפסה</button></div>
   <table><tr><th>כיתה</th><th>שם משתמש</th><th>שם</th><th>מצב</th><th class="np"></th></tr>
-  ${studs.map(s=>`<tr><td>${esc(s.class_name)}</td><td dir="ltr">${esc(s.username)}</td><td>${esc(s.full_name)}</td><td>${s.must_change?'ממתין':'פעיל'}</td><td class="np"><button class="g" onclick="rst('${s.id}')">איפוס</button></td></tr>`).join('')}</table></div>`;
+  ${studs.map(s=>`<tr><td>${esc(s.class_name)}</td><td dir="ltr">${esc(s.username)}</td><td>${esc(s.full_name)}</td><td>${s.must_change?'ממתין':'פעיל'}</td><td class="np"><button class="g" onclick="rst('${s.id}')">איפוס</button> <button class="g" onclick="renS('${s.id}')">שם</button> <button class="g" onclick="delS('${s.id}')">מחיקה</button></td></tr>`).join('')}</table></div>`;
   $('cf').onchange=async e=>{$('ct').value=await e.target.files[0].text()};
 }
 async function imp(){
@@ -205,6 +208,33 @@ async function rst(id){
   if(!confirm('לאפס את הסיסמה של '+s.full_name+'?'))return;
   const r=await call({action:'reset_password',user_id:id});
   alert(r.err?'שגיאה: '+r.err:'הסיסמה אופסה. התלמיד יבחר סיסמה חדשה בכניסה הבאה.');
+  adminView('st');
+}function sug(){
+  const c=$('ac').value.trim().toLowerCase();
+  if(!c)return;
+  const n=Math.max(0,...studs.filter(s=>s.class_name===c).map(s=>+s.username.split('-').pop()||0))+1;
+  $('au').value=c+'-'+String(n).padStart(2,'0');
+}
+async function addS(){
+  const E=$('er2'),c=$('ac').value.trim().toLowerCase(),u=$('au').value.trim().toLowerCase(),n=$('an').value.trim();
+  if(!c||!u||!n)return E.textContent='חסר כיתה, שם משתמש או שם מלא';
+  const r=await call({action:'create_students',students:[{username:u,full_name:n,class_name:c}]});
+  if(r.err)return E.textContent='שגיאה: '+r.err;
+  if(r.data.skipped.length)return E.textContent='לא נוצר: '+r.data.skipped[0].reason;
+  adminView('st');
+}
+async function renS(id){
+  const s=studs.find(x=>x.id===id),n=prompt('שם חדש:',s.full_name);
+  if(!n||!n.trim())return;
+  const r=await call({action:'update_student',user_id:id,full_name:n.trim()});
+  if(r.err)return alert('שגיאה: '+r.err);
+  adminView('st');
+}
+async function delS(id){
+  const s=studs.find(x=>x.id===id);
+  if(!confirm('למחוק את '+s.full_name+' ואת כל הציונים והקבצים שלו? אי אפשר לשחזר.'))return;
+  const r=await call({action:'delete_student',user_id:id});
+  if(r.err)return alert('שגיאה: '+r.err);
   adminView('st');
 }
 start();
