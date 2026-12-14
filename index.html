@@ -300,6 +300,29 @@ function bgSum(){
   }
   E.innerHTML=L.map(([t,c])=>`<div style="color:${c};font-size:.9rem">${esc(t)}</div>`).join('');
 }
+const closePk=()=>document.querySelectorAll('.pk').forEach(x=>x.remove());
+function bgPick(s,btn){
+  closePk();
+  const list=cb(),segs=bgSegs(),g=segs.find(x=>x.s===s),cur=eff(g,list);
+  const used=new Set(segs.filter(x=>x.s!==s).map(x=>eff(x,list)));
+  const o=document.createElement('div');o.className='pk';
+  o.innerHTML=`<button class="g sm ${cur==='-'?'cur':''}" onclick="pkSel(${s},'-')">— דלג —</button>`+
+    list.map(st=>`<button class="g sm ${st.id===cur?'cur':used.has(st.id)||EX.has(st.id)?'used':''}" title="${used.has(st.id)?'כבר משובץ למבחן אחר':EX.has(st.id)?'כבר קיים מבחן בשם הזה':''}" onclick="pkSel(${s},'${st.id}')">${esc(st.full_name)}</button>`).join('');
+  document.body.appendChild(o);
+  const r=btn.getBoundingClientRect(),W=document.documentElement.clientWidth,w=o.offsetWidth;
+  o.style.top=(r.bottom+scrollY+4)+'px';
+  o.style.right=Math.max(8,Math.min(W-r.right,W-w-8))+'px';
+}
+function pkSel(s,id){closePk();bgMan(s,id)}
+addEventListener('mousedown',e=>{if(!e.target.closest('.pk,.pkb'))closePk()});
+const BIGL={};
+async function bgZoom(i){
+  const o=document.createElement('div');
+  o.className='lb';o.innerHTML='<span style="color:#fff">טוען...</span>';
+  o.onclick=()=>o.remove();document.body.appendChild(o);
+  try{if(!BIGL[i])BIGL[i]=await pageImg(i,1100);o.innerHTML=`<img src="${BIGL[i]}" alt="דף ${i+1}">`}catch(e){o.remove()}
+}
+addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.lb,.pk').forEach(x=>x.remove())});
 function bgDel(i){BG.del.has(i)?BG.del.delete(i):BG.del.add(i);bgDraw()}
 function bgShift(s,d){
   const casc=$('bgcasc').checked,a=[...BG.starts].sort((x,y)=>x-y),i=a.indexOf(s),nx=a.slice(i+1),prev=a[i-1];
