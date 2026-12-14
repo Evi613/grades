@@ -7,8 +7,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#eef2f5;--card:#fff;--ink:#14202b;--mut:#5d6b78;--acc:#0f766e;--accin:#fff;--line:#d5dde3;--bad:#b42318;--ok:#0f766e}
-@media(prefers-color-scheme:dark){:root{--bg:#10161c;--card:#18212a;--ink:#e8eef3;--mut:#93a1ae;--acc:#2dd4bf;--accin:#06201d;--line:#2a3743;--bad:#ff8a7a;--ok:#2dd4bf}}
+:root{--bg:#eef2f5;--card:#fff;--ink:#14202b;--mut:#5d6b78;--acc:#0f766e;--accin:#fff;--line:#d5dde3;--bad:#b42318;--ok:#0f766e;--g:#15803d;--y:#a16207;--r:#b91c1c}
+@media(prefers-color-scheme:dark){:root{--bg:#10161c;--card:#18212a;--ink:#e8eef3;--mut:#93a1ae;--acc:#2dd4bf;--accin:#06201d;--line:#2a3743;--bad:#ff8a7a;--ok:#2dd4bf;--g:#4ade80;--y:#facc15;--r:#ff8a7a}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:Heebo,"Segoe UI",Arial,sans-serif;line-height:1.5}
 #v{max-width:760px;margin:0 auto;padding:16px}
@@ -26,7 +26,8 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 button{font:inherit;font-weight:700;padding:9px 16px;border:0;border-radius:6px;background:var(--acc);color:var(--accin);cursor:pointer}
 button.g{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .e{color:var(--bad);min-height:1.3em;font-size:.9rem;margin:6px 0}
-.sc{font-size:1.5rem;font-weight:800;color:var(--acc)}
+.sc{font-size:1.5rem;font-weight:800}
+summary{cursor:pointer;font-weight:700}
 table{width:100%;border-collapse:collapse;font-size:.92rem}
 th,td{text-align:start;padding:7px 6px;border-bottom:1px solid var(--line)}
 @media print{.np,.top,.tabs{display:none!important}body{background:#fff;color:#000}.card{border:0}}
@@ -44,7 +45,9 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const V=h=>{$('v').innerHTML=h};
 const kind=k=>k==='test'?'מבחן':'בוחן';
-let me,studs=[],cls=[];
+let me,studs=[],cls=[],TL=[],CR=[];
+const pct=r=>r.score==null?null:r.score/(r.max_score||100)*100;
+const col=r=>{const p=pct(r);return p==null?'':p>=80?'var(--g)':p>=60?'var(--y)':'var(--r)'};
 
 async function call(body){
   const {data,error}=await sb.functions.invoke('school',{body});
@@ -108,7 +111,7 @@ async function studentView(){
   const {data,error}=await sb.from('results').select('*').eq('student_id',me.id).order('created_at',{ascending:false});
   if(error)return $('l').textContent='שגיאה בטעינה. נסה לרענן';
   $('l').outerHTML=data.length?data.map(r=>`<div class="card row"><div><b>${esc(r.title)}</b><div class="m">${kind(r.kind)} · ${new Date(r.created_at).toLocaleDateString('he-IL')}</div></div>
-  <div class="sc">${r.score??'—'}${r.score!=null&&r.max_score?'/'+r.max_score:''}</div>
+  <div class="sc" style="color:${col(r)}">${r.score??'—'}${r.score!=null&&r.max_score?'/'+r.max_score:''}</div>
   ${r.file_path?`<button onclick="openF('${esc(r.file_path)}')">צפייה בבחינה</button>`:''}</div>`).join(''):'<p class="m">עדיין אין ציונים להצגה.</p>';
 }
 async function openF(path){
@@ -123,6 +126,8 @@ const tabs=[['up','העלאה'],['rs','ציונים'],['st','תלמידים']];
 async function adminView(t='up'){
   const {data}=await sb.from('profiles').select('*').eq('role','student').order('username');
   studs=data||[];cls=[...new Set(studs.map(s=>s.class_name))];
+  const {data:rr}=await sb.from('results').select('title');
+  TL=[...new Set((rr||[]).map(r=>r.title))];
   V(hdr('ניהול')+`<div class="tabs">${tabs.map(([k,n])=>`<button class="${k===t?'':'g'}" onclick="adminView('${k}')">${n}</button>`).join('')}</div><div id="t"></div>`);
   ({up:upTab,rs:rsTab,st:stTab})[t]();
 }
@@ -139,7 +144,7 @@ function upTab(){
   if(!studs.length)return $('t').innerHTML='<p class="m">אין תלמידים עדיין. עבור ללשונית "תלמידים" כדי לייבא.</p>';
   $('t').innerHTML=`<div class="card">${pick('u')}
   <label>סוג<select id="k"><option value="test">מבחן</option><option value="quiz">בוחן</option></select></label>
-  <label>שם<input id="ti" placeholder="למשל: מבחן פרק 3"></label>
+  <label>שם (בחר קיים כדי שהמבחן יתאחד לכל הכיתה)<input id="ti" list="tl" placeholder="למשל: מבחן פרק 3"><datalist id="tl">${TL.map(t=>`<option value="${esc(t)}">`).join('')}</datalist></label>
   <div class="two"><label>ציון<input id="sc" type="number" step="any" dir="ltr"></label><label>מתוך<input id="mx" type="number" value="100" dir="ltr"></label></div>
   <label>קובץ PDF (עד 5MB)<input id="f" type="file" accept="application/pdf"></label>
   <div class="e" id="er"></div><button onclick="up()">העלה</button></div>`;
@@ -161,16 +166,37 @@ async function up(){
   E.style.color='var(--ok)';E.textContent='נשמר ✓';
   $('ti').value='';$('sc').value='';$('f').value='';
 }
-function rsTab(){
+function rsTab(m='s'){
   if(!studs.length)return $('t').innerHTML='<p class="m">אין תלמידים עדיין.</p>';
-  $('t').innerHTML=`<div class="card">${pick('r')}</div><div id="rl"></div>`;
-  fill('r');
+  const tg=`<div class="tabs"><button class="${m==='s'?'':'g'}" onclick="rsTab('s')">לפי תלמיד</button><button class="${m==='c'?'':'g'}" onclick="rsTab('c')">לפי מבחן</button></div>`;
+  if(m==='s'){$('t').innerHTML=tg+`<div class="card">${pick('r')}</div><div id="rl"></div>`;fill('r')}
+  else{
+    $('t').innerHTML=tg+`<div class="card"><label>כיתה<select id="cc" onchange="loadC()">${cls.map(c=>`<option>${esc(c)}</option>`).join('')}</select></label>
+    <label>מבחן<select id="ct2" onchange="showC()"></select></label></div><div id="rl"></div>`;
+    loadC();
+  }
+}
+async function loadC(){
+  const ids=studs.filter(s=>s.class_name===$('cc').value).map(s=>s.id);
+  const {data}=await sb.from('results').select('*').in('student_id',ids);
+  CR=data||[];
+  $('ct2').innerHTML=[...new Set(CR.map(r=>r.title))].map(t=>`<option>${esc(t)}</option>`).join('');
+  showC();
+}
+function showC(){
+  const t=$('ct2').value,c=$('cc').value;
+  if(!t)return $('rl').innerHTML='<p class="m">אין עדיין מבחנים לכיתה הזו.</p>';
+  const L=studs.filter(s=>s.class_name===c).map(s=>({s,r:CR.find(r=>r.student_id===s.id&&r.title===t)}));
+  const v=L.filter(x=>x.r&&x.r.score!=null).map(x=>pct(x.r));
+  const avg=v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):null;
+  const rows=L.map(({s,r})=>`<tr><td>${esc(s.full_name)}</td><td style="font-weight:800;color:${r?col(r):''}">${r&&r.score!=null?r.score+'/'+(r.max_score||100):'—'}</td><td class="np">${r&&r.file_path?`<button class="g" onclick="openF('${esc(r.file_path)}')">צפייה</button>`:''}</td></tr>`).join('');
+  $('rl').innerHTML=`<div class="card"><div class="row"><b>${esc(t)}</b><span class="m">${v.length}/${L.length} ציונים${avg!=null?' · ממוצע '+avg+'%':''}</span></div><table>${rows}</table></div>`;
 }
 async function loadR(){
   const sid=$('rs').value;
   if(!sid)return $('rl').innerHTML='';
   const {data}=await sb.from('results').select('*').eq('student_id',sid).order('created_at',{ascending:false});
-  $('rl').innerHTML=(data||[]).map(r=>`<div class="card row"><div><b>${esc(r.title)}</b><div class="m">${kind(r.kind)} · ציון ${r.score??'—'}/${r.max_score??''}${r.file_path?' · יש קובץ':''}</div></div>
+  $('rl').innerHTML=(data||[]).map(r=>`<div class="card row"><div><b>${esc(r.title)}</b><div class="m">${kind(r.kind)} · ציון <b style="color:${col(r)}">${r.score??'—'}/${r.max_score??''}</b>${r.file_path?' · יש קובץ':''}</div></div>
   <button class="g" onclick="del('${r.id}','${esc(r.file_path||'')}')">מחיקה</button></div>`).join('')||'<p class="m">אין תוצאות לתלמיד הזה.</p>';
 }
 async function del(id,p){
@@ -180,15 +206,18 @@ async function del(id,p){
   loadR();
 }
 function stTab(){
-  $('t').innerHTML=`<div class="card np"><b>ייבוא תלמידים</b><p class="m">קובץ CSV בפורמט: username,full_name,class_name</p>
+  $('t').innerHTML=`<details class="card np"><summary>ייבוא תלמידים</summary><p class="m">קובץ CSV בפורמט: username,full_name,class_name</p>
   <input id="cf" type="file" accept=".csv,text/csv"><label>או הדבק כאן<textarea id="ct" rows="4" dir="ltr"></textarea></label>
-  <div class="e" id="er"></div><button onclick="imp()">ייבא</button></div>
+  <div class="e" id="er"></div><button onclick="imp()">ייבא</button></details>
+  <details class="card np"><summary>שינוי שם כיתה</summary><p class="m">משנה את שם הכיתה לכל התלמידים בה (למשל בתחילת שנה חדשה). שמות המשתמש לא משתנים.</p>
+  <div class="two"><label>כיתה<select id="rc">${cls.map(c=>`<option>${esc(c)}</option>`).join('')}</select></label><label>שם חדש<input id="rn" placeholder="יב'"></label></div>
+  <button onclick="renC()">שנה</button></details>
   <div class="card np"><b>הוספת תלמיד</b>
-  <div class="two"><label>כיתה<input id="ac" placeholder="y11" dir="ltr" oninput="sug()"></label><label>שם משתמש<input id="au" placeholder="y11-23" dir="ltr"></label></div>
+  <div class="two"><label>כיתה<input id="ac" list="cl" placeholder="יא'"><datalist id="cl">${cls.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></label><label>שם משתמש<input id="au" value="${nextU()}" dir="ltr"></label></div>
   <label>שם מלא<input id="an"></label><div class="e" id="er2"></div><button onclick="addS()">הוסף</button></div>
   <div class="card"><div class="row"><b>תלמידים (${studs.length})</b><button class="g np" onclick="print()">הדפסה</button></div>
   <table><tr><th>כיתה</th><th>שם משתמש</th><th>שם</th><th>מצב</th><th class="np"></th></tr>
-  ${studs.map(s=>`<tr><td>${esc(s.class_name)}</td><td dir="ltr">${esc(s.username)}</td><td>${esc(s.full_name)}</td><td>${s.must_change?'ממתין':'פעיל'}</td><td class="np"><button class="g" onclick="rst('${s.id}')">איפוס</button> <button class="g" onclick="renS('${s.id}')">שם</button> <button class="g" onclick="delS('${s.id}')">מחיקה</button></td></tr>`).join('')}</table></div>`;
+  ${studs.map(s=>`<tr><td>${esc(s.class_name)}</td><td dir="ltr">${esc(s.username)}</td><td>${esc(s.full_name)}</td><td>${s.must_change?'ממתין':'פעיל'}</td><td class="np"><button class="g" onclick="rst('${s.id}')">איפוס</button> <button class="g" onclick="renS('${s.id}')">עריכה</button> <button class="g" onclick="delS('${s.id}')">מחיקה</button></td></tr>`).join('')}</table></div>`;
   $('cf').onchange=async e=>{$('ct').value=await e.target.files[0].text()};
 }
 async function imp(){
@@ -209,14 +238,17 @@ async function rst(id){
   const r=await call({action:'reset_password',user_id:id});
   alert(r.err?'שגיאה: '+r.err:'הסיסמה אופסה. התלמיד יבחר סיסמה חדשה בכניסה הבאה.');
   adminView('st');
-}function sug(){
-  const c=$('ac').value.trim().toLowerCase();
-  if(!c)return;
-  const n=Math.max(0,...studs.filter(s=>s.class_name===c).map(s=>+s.username.split('-').pop()||0))+1;
-  $('au').value=c+'-'+String(n).padStart(2,'0');
+}const nextU=()=>String(Math.max(0,...studs.map(s=>parseInt(s.username,10)||0))+1).padStart(2,'0');
+async function renC(){
+  const a=$('rc').value,b=$('rn').value.trim();
+  if(!a||!b)return;
+  if(!confirm(`לשנות את "${a}" ל-"${b}" לכל תלמידי הכיתה?`))return;
+  const r=await call({action:'rename_class',from:a,to:b});
+  if(r.err)return alert('שגיאה: '+r.err);
+  adminView('st');
 }
 async function addS(){
-  const E=$('er2'),c=$('ac').value.trim().toLowerCase(),u=$('au').value.trim().toLowerCase(),n=$('an').value.trim();
+  const E=$('er2'),c=$('ac').value.trim(),u=$('au').value.trim().toLowerCase(),n=$('an').value.trim();
   if(!c||!u||!n)return E.textContent='חסר כיתה, שם משתמש או שם מלא';
   const r=await call({action:'create_students',students:[{username:u,full_name:n,class_name:c}]});
   if(r.err)return E.textContent='שגיאה: '+r.err;
@@ -224,9 +256,11 @@ async function addS(){
   adminView('st');
 }
 async function renS(id){
-  const s=studs.find(x=>x.id===id),n=prompt('שם חדש:',s.full_name);
+  const s=studs.find(x=>x.id===id),n=prompt('שם:',s.full_name);
   if(!n||!n.trim())return;
-  const r=await call({action:'update_student',user_id:id,full_name:n.trim()});
+  const c=prompt('כיתה:',s.class_name);
+  if(c===null)return;
+  const r=await call({action:'update_student',user_id:id,full_name:n.trim(),class_name:c.trim()});
   if(r.err)return alert('שגיאה: '+r.err);
   adminView('st');
 }
