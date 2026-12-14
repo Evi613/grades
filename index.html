@@ -202,22 +202,36 @@ const tmo=(ms,m)=>new Promise((_,no)=>setTimeout(()=>no(new Error(m)),ms));
 async function bgLoad(f){
   const E=$('bge');E.style.color='';
   if(!f||f.type!=='application/pdf')return E.textContent='נא לבחור קובץ PDF';
-  const my=++GEN;
+  const my=++GEN,mb=Math.max(1,Math.round(f.size/1048576));
   E.textContent='טוען רכיבים...';
+  let doc,clean=null,tick;
   try{
+    HQ=Promise.resolve();
     if(BG.doc){const d=BG.doc;BG={};try{await Promise.race([d.destroy(),new Promise(r=>setTimeout(r,3000))])}catch(e){}}
     await Promise.race([libs(),tmo(20000,'טעינת הרכיבים מהאינטרנט נכשלה או איטית מדי. רענן את הדף ונסה שוב')]);
-    E.textContent=`קורא את הקובץ (${Math.round(f.size/1048576)}MB)...`;
     const bytes=new Uint8Array(await f.arrayBuffer());
-    const task=pdfjsLib.getDocument({data:bytes});
-    task.onProgress=p=>{if(my===GEN&&p.total)E.textContent=`מעבד את הקובץ... ${Math.round(p.loaded/p.total*100)}%`};
-    const doc=await Promise.race([task.promise,tmo(120000,'עיבוד הקובץ לקח יותר מדי זמן. נסה לרענן את הדף, ואם זה חוזר, פצל את הקובץ לשניים')]);
+    const t0=Date.now();
+    tick=setInterval(()=>{if(my===GEN)E.textContent=`פותח את הקובץ (${mb}MB)... ${Math.round((Date.now()-t0)/1000)} שניות`},500);
+    const task=pdfjsLib.getDocument({data:bytes.slice(0)});
+    task.onPassword=()=>{task.destroy();E.textContent='שגיאה: הקובץ מוגן בסיסמה ולא ניתן לפתוח אותו כאן';GEN++};
+    try{doc=await Promise.race([task.promise,tmo(20000,'slow')])}
+    catch(e){
+      if(e.message!=='slow')throw e;
+      // the file opens slowly or not at all: rebuild a clean copy of it, then open that
+      task.destroy();
+      E.textContent='הקובץ מורכב. מנקה אותו ופותח שוב...';
+      const src=await PDFLib.PDFDocument.load(bytes,{ignoreEncryption:true,updateMetadata:false});
+      clean=await src.save();
+      doc=await Promise.race([pdfjsLib.getDocument({data:clean.slice(0)}).promise,tmo(120000,'הקובץ לא נפתח גם אחרי ניקוי. נסה לשמור אותו מחדש ב-"הדפס ל-PDF" ולהעלות שוב')]);
+    }
     if(my!==GEN){doc.destroy();return}
-    BG={file:f,doc};
+    BG={file:f,doc,clean};
+    E.textContent=`נטען: ${doc.numPages} דפים. מכין תצוגה...`;
   }catch(e){if(my===GEN){BG={};E.textContent='שגיאה בטעינת הקובץ: '+e.message}return}
+  finally{clearInterval(tick)}
   BG.n=BG.doc.numPages;BG.name=f.name;
   for(const k in TH)delete TH[k];for(const k in BIGI)delete BIGI[k];for(const k in BIGL)delete BIGL[k];
-  bgReset();
+  try{bgReset()}catch(e){E.textContent='שגיאה בהצגת הקובץ: '+e.message}
 }
 function bgReset(){
   const per=Math.max(1,+$('bgp').value||5);
@@ -315,10 +329,16 @@ function bgDraw(){
   bgHydrate();bgSum();
 }
 async function pageImg(i,w){
-  const pg=await BG.doc.getPage(i+1),v=pg.getViewport({scale:1}),vp=pg.getViewport({scale:w/v.width});
-  const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
-  await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
-  return c.toDataURL('image/jpeg',.7);
+  const doc=BG.doc;
+  const go=async()=>{
+    const pg=await doc.getPage(i+1),v=pg.getViewport({scale:1}),vp=pg.getViewport({scale:w/v.width});
+    const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+    await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+    pg.cleanup();
+    return c.toDataURL('image/jpeg',.7);
+  };
+  // a page that never finishes rendering must not freeze every thumbnail after it
+  return Promise.race([go(),tmo(25000,'עיבוד דף '+(i+1)+' לקח יותר מדי זמן')]);
 }
 function bgHydrate(){
   const gen=GEN;
@@ -340,7 +360,7 @@ async function bgSave(){
   const ns=todo.filter(g=>{const v=BG.sc[g.s];return v===undefined||v===''}).length;
   if(ns&&!confirm(`ל-${ns} מבחנים לא הוזן ציון. אפשר להוסיף ציונים אחר כך דרך "ציונים בלבד". לשמור בכל זאת?`))return;
   let src;
-  try{await libs();src=await PDFLib.PDFDocument.load(new Uint8Array(await BG.file.arrayBuffer()))}catch(e){return S.textContent='שגיאה בעיבוד הקובץ: '+e.message}
+  try{await libs();src=await PDFLib.PDFDocument.load(BG.clean||new Uint8Array(await BG.file.arrayBuffer()))}catch(e){return S.textContent='שגיאה בעיבוד הקובץ: '+e.message}
   let ok=0,bad=0;
   for(const g of todo){
     const sid=eff(g,list);S.textContent=`שומר ${ok+bad+1}/${todo.length}...`;
@@ -510,6 +530,7 @@ async function delS(id){
   if(r.err)return alert('שגיאה: '+r.err);
   adminView('st');
 }
+addEventListener('unhandledrejection',e=>{const E=$('bge');if(E&&E.textContent)E.textContent='שגיאה: '+((e.reason&&e.reason.message)||e.reason)});
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>e.preventDefault());
 start();
 </script>
