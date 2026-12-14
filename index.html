@@ -28,6 +28,9 @@ button.g{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .e{color:var(--bad);min-height:1.3em;font-size:.9rem;margin:6px 0}
 .sc{font-size:1.5rem;font-weight:800}
 summary{cursor:pointer;font-weight:700}
+.bgc{display:grid;grid-template-columns:260px 1fr;gap:12px;margin:12px 0}.bgi img{width:100%;min-height:80px;border:1px solid var(--line);border-radius:4px;background:var(--bg)}
+.th{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}.tn{width:54px;min-height:40px;border:1px solid var(--line);cursor:pointer;background:var(--bg)}.tn:hover{outline:2px solid var(--acc)}
+@media(max-width:600px){.bgc{grid-template-columns:1fr}}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}.grid .card{margin:0}
 .drop{border:2px dashed var(--line);border-radius:8px;padding:12px;text-align:center;color:var(--mut);font-size:.88rem;margin:8px 0;cursor:pointer;word-break:break-all}.drop:hover{border-color:var(--acc)}
 table{width:100%;border-collapse:collapse;font-size:.92rem}
@@ -124,14 +127,14 @@ async function openF(path){
 }
 
 /* ---------- admin ---------- */
-const tabs=[['up','העלאה'],['rs','ציונים'],['st','תלמידים']];
+const tabs=[['up','העלאה'],['bg','העלאה מקובץ אחד'],['rs','ציונים'],['st','תלמידים']];
 async function adminView(t='up'){
   const {data}=await sb.from('profiles').select('*').eq('role','student').order('username');
   studs=data||[];cls=[...new Set(studs.map(s=>s.class_name))];
   const {data:rr}=await sb.from('results').select('title');
   TL=[...new Set((rr||[]).map(r=>r.title))];
   V(hdr('ניהול')+`<div class="tabs">${tabs.map(([k,n])=>`<button class="${k===t?'':'g'}" onclick="adminView('${k}')">${n}</button>`).join('')}</div><div id="t"></div>`);
-  ({up:upTab,rs:rsTab,st:stTab})[t]();
+  ({up:upTab,bg:bgTab,rs:rsTab,st:stTab})[t]();
 }
 function pick(id){
   return `<label>כיתה<select id="${id}c" onchange="fill('${id}')">${cls.map(c=>`<option>${esc(c)}</option>`).join('')}</select></label>
@@ -207,6 +210,123 @@ async function saveAll(){
   S.textContent=`נשמרו ${ok}`+(bad?`, נכשלו ${bad} (מסומנים בכרטיסים)`:'');
   if(!TL.includes(t))TL.push(t);
   draw();
+}
+/* ---------- upload from one big PDF ---------- */
+let BG={};const TH={},BIGI={};let HQ=Promise.resolve();const LS={};
+const cb=()=>studs.filter(s=>s.class_name===$('bc').value);
+const loadS=u=>LS[u]||(LS[u]=new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=()=>no(new Error('טעינת רכיב נכשלה'));document.head.appendChild(e)}));
+async function libs(){
+  await loadS('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js');
+  await loadS('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js');
+  if(!pdfjsLib.GlobalWorkerOptions.workerSrc){
+    const r=await fetch('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js');
+    pdfjsLib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(await r.blob());
+  }
+}
+function bgTab(){
+  BG={};
+  if(!studs.length)return $('t').innerHTML='<p class="m">אין תלמידים עדיין.</p>';
+  $('t').innerHTML=`<div class="card"><div class="two"><label>כיתה<select id="bc" onchange="bgEx()">${cls.map(c=>`<option>${esc(c)}</option>`).join('')}</select></label>
+  <label>סוג<select id="bk"><option value="test">מבחן</option><option value="quiz">בוחן</option></select></label></div>
+  <label>שם המבחן<input id="ti2" list="tl2" placeholder="למשל: מבחן פרק 3" onchange="bgEx()"><datalist id="tl2">${TL.map(t=>`<option value="${esc(t)}">`).join('')}</datalist></label>
+  <div class="two"><label>דפים לכל מבחן<input id="bgp" type="number" min="1" value="5" dir="ltr" onchange="if(BG.doc)bgReset()"></label>
+  <label>קובץ PDF גדול<input id="bgf" type="file" accept="application/pdf" onchange="bgLoad(this.files[0])"></label></div>
+  <div class="drop" style="cursor:default" ondragover="event.preventDefault()" ondrop="event.preventDefault();bgLoad(event.dataTransfer.files[0])">או גרור לכאן את ה-PDF הגדול</div>
+  <div class="e" id="bge"></div></div><div id="bgl"></div>
+  <div class="card row np"><span class="m">לחיצה על תמונה קטנה מתחילה שם מבחן חדש. "מזג" מחבר מבחן לקודם.</span><button onclick="bgSave()">שמור הכול</button></div>`;
+  bgEx();
+}
+async function bgEx(){
+  EX=new Set();
+  const t=$('ti2').value.trim(),ids=cb().map(s=>s.id);
+  if(t&&ids.length){const {data}=await sb.from('results').select('student_id').eq('title',t).in('student_id',ids);EX=new Set((data||[]).map(r=>r.student_id))}
+  if(BG.doc)bgDraw();
+}
+async function bgLoad(f){
+  const E=$('bge');
+  if(!f||f.type!=='application/pdf')return E.textContent='נא לבחור קובץ PDF';
+  E.textContent='טוען...';
+  try{
+    await libs();
+    BG.bytes=new Uint8Array(await f.arrayBuffer());
+    BG.doc=await pdfjsLib.getDocument({data:BG.bytes.slice(0)}).promise;
+  }catch(e){BG={};return E.textContent='שגיאה בטעינת הקובץ: '+e.message}
+  BG.n=BG.doc.numPages;BG.name=f.name;
+  for(const k in TH)delete TH[k];for(const k in BIGI)delete BIGI[k];
+  bgReset();
+}
+function bgReset(){
+  const per=Math.max(1,+$('bgp').value||5);
+  BG.starts=new Set();for(let i=0;i<BG.n;i+=per)BG.starts.add(i);
+  BG.man={};BG.sc={};BG.msg={};BG.done={};
+  $('bge').textContent=`${BG.name}: ${BG.n} דפים`;
+  bgDraw();
+}
+const bgSegs=()=>{const a=[...BG.starts].sort((x,y)=>x-y);return a.map((s,k)=>({s,k,e:(a[k+1]??BG.n)-1}))};
+const eff=(g,list)=>BG.man[g.s]!==undefined?BG.man[g.s]:(list[g.k]?list[g.k].id:'-');
+function bgSplit(i){BG.starts.add(i);bgDraw()}
+function bgMerge(s){BG.starts.delete(s);delete BG.man[s];bgDraw()}
+function bgMan(s,v){BG.man[s]=v;bgDraw()}
+function bgDraw(){
+  const list=cb(),segs=bgSegs(),cnt={};
+  segs.forEach(g=>{const x=eff(g,list);cnt[x]=(cnt[x]||0)+1});
+  $('bgl').innerHTML=segs.map(g=>{
+    const sid=eff(g,list);
+    const m=BG.msg[g.s]||(sid!=='-'&&cnt[sid]>1?'התלמיד הזה משובץ ליותר ממבחן אחד':'')||(sid!=='-'&&EX.has(sid)?'כבר קיים מבחן בשם הזה, לא יישמר':'');
+    const th=[];for(let i=g.s+1;i<=g.e;i++)th.push(`<img class="tn" data-k="t" data-i="${i}" alt="דף ${i+1}" title="לחץ כדי להתחיל כאן מבחן חדש" onclick="bgSplit(${i})">`);
+    return `<div class="card bgc"><div class="bgi"><img data-k="b" data-i="${g.s}" alt="דף ראשון"></div><div>
+    <div class="row"><b>מבחן ${g.k+1} · ${g.e-g.s+1} דפים</b>${g.s>0?`<button class="g" onclick="bgMerge(${g.s})">מזג עם הקודם</button>`:''}</div>
+    <label>תלמיד<select onchange="bgMan(${g.s},this.value)"><option value="-" ${sid==='-'?'selected':''}>— דלג —</option>${list.map(s=>`<option value="${s.id}" ${s.id===sid?'selected':''}>${esc(s.full_name)}${EX.has(s.id)?' (קיים)':''}</option>`).join('')}</select></label>
+    <input type="number" min="0" max="100" step="any" placeholder="ציון (מתוך 100)" dir="ltr" value="${BG.sc[g.s]??''}" oninput="BG.sc[${g.s}]=this.value">
+    <div class="th">${th.join('')}</div><div class="e" style="${m==='נשמר ✓'?'color:var(--ok)':''}">${esc(m)}</div></div></div>`}).join('');
+  bgHydrate();
+}
+async function pageImg(i,w){
+  const pg=await BG.doc.getPage(i+1),v=pg.getViewport({scale:1}),vp=pg.getViewport({scale:w/v.width});
+  const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+  await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+  return c.toDataURL('image/jpeg',.7);
+}
+function bgHydrate(){
+  document.querySelectorAll('#bgl img[data-i]').forEach(im=>{
+    const i=+im.dataset.i,C=im.dataset.k==='b'?BIGI:TH;
+    if(C[i]){im.src=C[i];return}
+    HQ=HQ.then(async()=>{if(!C[i])C[i]=await pageImg(i,im.dataset.k==='b'?480:110);im.src=C[i]}).catch(()=>{});
+  });
+}
+async function bgSave(){
+  const t=$('ti2').value.trim(),k=$('bk').value,S=$('bge');
+  if(!BG.doc)return S.textContent='בחר קובץ PDF';
+  if(!t)return S.textContent='חסר שם מבחן';
+  const list=cb(),segs=bgSegs(),cnt={};
+  segs.forEach(g=>{const x=eff(g,list);cnt[x]=(cnt[x]||0)+1});
+  const todo=segs.filter(g=>{const x=eff(g,list);return x!=='-'&&cnt[x]===1&&!EX.has(x)&&!BG.done[g.s]});
+  if(!todo.length)return S.textContent='אין מה לשמור. בדוק דילוגים, כפילויות ומבחנים קיימים';
+  let src;
+  try{await libs();src=await PDFLib.PDFDocument.load(BG.bytes)}catch(e){return S.textContent='שגיאה בעיבוד הקובץ: '+e.message}
+  let ok=0,bad=0;
+  for(const g of todo){
+    const sid=eff(g,list);S.textContent=`שומר ${ok+bad+1}/${todo.length}...`;
+    const v=BG.sc[g.s],sc=v===undefined||v===''?null:+v;
+    if(sc!==null&&(isNaN(sc)||sc<0||sc>100)){BG.msg[g.s]='ציון לא תקין';bad++;continue}
+    let bytes;
+    try{
+      const o=await PDFLib.PDFDocument.create(),idx=[];
+      for(let i=g.s;i<=g.e;i++)idx.push(i);
+      (await o.copyPages(src,idx)).forEach(p=>o.addPage(p));
+      bytes=await o.save();
+    }catch(e){BG.msg[g.s]='שגיאה בחיתוך הדפים';bad++;continue}
+    if(bytes.length>5242880){BG.msg[g.s]=`הקובץ ${(bytes.length/1048576).toFixed(1)}MB, מעל 5MB. סרוק ברזולוציה נמוכה יותר`;bad++;continue}
+    const path=`${sid}/${Date.now()}.pdf`;
+    const {error:ue}=await sb.storage.from('exams').upload(path,new Blob([bytes],{type:'application/pdf'}),{contentType:'application/pdf'});
+    if(ue){BG.msg[g.s]='שגיאת העלאה: '+ue.message;bad++;continue}
+    const {error}=await sb.from('results').insert({student_id:sid,kind:k,title:t,score:sc,max_score:100,file_path:path});
+    if(error){await sb.storage.from('exams').remove([path]);BG.msg[g.s]='שגיאה: '+error.message;bad++;continue}
+    EX.add(sid);BG.done[g.s]=1;BG.msg[g.s]='נשמר ✓';ok++;
+  }
+  S.textContent=`נשמרו ${ok}`+(bad?`, נכשלו ${bad} (מסומנים בכרטיסים)`:'');
+  if(!TL.includes(t))TL.push(t);
+  bgDraw();
 }
 function rsTab(m='s'){
   if(!studs.length)return $('t').innerHTML='<p class="m">אין תלמידים עדיין.</p>';
