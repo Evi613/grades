@@ -32,6 +32,7 @@ summary{cursor:pointer;font-weight:700}
 #v.wide{max-width:1400px}
 #bgl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}#bgl .card{margin:0}
 .sm{padding:4px 9px;font-size:.8rem}
+.lb{position:fixed;inset:0;background:rgba(0,0,0,.78);display:flex;align-items:flex-start;justify-content:center;z-index:50;overflow:auto;padding:16px;cursor:zoom-out}.lb img{width:min(96vw,1000px);height:auto;background:#fff;border-radius:6px}
 @media(max-width:900px){#bgl{grid-template-columns:1fr}}.bgi img{width:100%;min-height:80px;border:1px solid var(--line);border-radius:4px;background:var(--bg)}
 .th{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}.tn{width:44px;min-height:40px;border:1px solid var(--line);cursor:pointer;background:var(--bg)}.tn:hover{outline:2px solid var(--acc)}
 .tw{position:relative;display:inline-block}.x{position:absolute;top:0;inset-inline-end:0;background:var(--bad);color:#fff;font-size:11px;line-height:1;padding:3px 5px;border-radius:0 0 0 4px;cursor:pointer}.dl{opacity:.25;filter:grayscale(1)}
@@ -199,7 +200,7 @@ async function bgLoad(f){
     BG.doc=await pdfjsLib.getDocument({data:BG.bytes.slice(0)}).promise;
   }catch(e){BG={};return E.textContent='שגיאה בטעינת הקובץ: '+e.message}
   BG.n=BG.doc.numPages;BG.name=f.name;
-  for(const k in TH)delete TH[k];for(const k in BIGI)delete BIGI[k];
+  for(const k in TH)delete TH[k];for(const k in BIGI)delete BIGI[k];for(const k in BIGL)delete BIGL[k];
   bgReset();
 }
 function bgReset(){
@@ -239,6 +240,14 @@ async function nfSave(){
   if(!TL.includes(t))TL.push(t);
   nfDraw();
 }
+const BIGL={};
+async function bgZoom(i){
+  const o=document.createElement('div');
+  o.className='lb';o.innerHTML='<span style="color:#fff">טוען...</span>';
+  o.onclick=()=>o.remove();document.body.appendChild(o);
+  try{if(!BIGL[i])BIGL[i]=await pageImg(i,1100);o.innerHTML=`<img src="${BIGL[i]}" alt="דף ${i+1}">`}catch(e){o.remove()}
+}
+addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.lb').forEach(x=>x.remove())});
 function bgDel(i){BG.del.has(i)?BG.del.delete(i):BG.del.add(i);bgDraw()}
 function bgShift(s,d){
   const casc=$('bgcasc').checked,a=[...BG.starts].sort((x,y)=>x-y),i=a.indexOf(s),nx=a.slice(i+1),prev=a[i-1];
@@ -260,7 +269,7 @@ function bgDraw(){
     const th=[];
     for(let i=g.s+1;i<=g.e;i++)th.push(`<span class="tw"><img class="tn ${BG.del.has(i)?'dl':''}" data-k="t" data-i="${i}" alt="דף ${i+1}" title="דף ${i+1}: לחץ כדי להתחיל כאן מבחן חדש" onclick="bgSplit(${i})"><b class="x" title="מחק דף" onclick="bgDel(${i})">✕</b></span>`);
     const acts=g.s>0?`<span class="row" style="gap:6px;justify-content:flex-start"><button class="g sm" title="הדף הראשון של המבחן הזה שייך לתלמיד הקודם" onclick="bgShift(${g.s},1)">↑ הדף הראשון לקודם</button><button class="g sm" title="הדף האחרון של הקודם שייך לתלמיד הזה" onclick="bgShift(${g.s},-1)">↓ דף מהקודם לכאן</button><button class="g sm" onclick="bgMerge(${g.s})">מזג עם הקודם</button></span>`:'';
-    return `<div class="card bgc"><div class="bgi"><img class="${BG.del.has(g.s)?'dl':''}" data-k="b" data-i="${g.s}" alt="דף ראשון"><button class="g" style="margin-top:6px;padding:4px 10px" onclick="bgDel(${g.s})">${BG.del.has(g.s)?'שחזר דף':'מחק דף זה'}</button></div><div>
+    return `<div class="card bgc"><div class="bgi"><img class="${BG.del.has(g.s)?'dl':''}" data-k="b" data-i="${g.s}" alt="דף ראשון" style="cursor:zoom-in" title="לחץ להגדלה" onclick="bgZoom(${g.s})"><button class="g" style="margin-top:6px;padding:4px 10px" onclick="bgDel(${g.s})">${BG.del.has(g.s)?'שחזר דף':'מחק דף זה'}</button></div><div>
     <div class="row"><b>מבחן ${g.k+1} · <span style="${np!==per?'color:var(--y)':''}">${np} דפים</span></b>${acts}</div>
     <label>תלמיד<select onchange="bgMan(${g.s},this.value)"><option value="-" ${sid==='-'?'selected':''}>— דלג —</option>${list.map(s=>`<option value="${s.id}" ${s.id===sid?'selected':''}>${esc(s.full_name)}${EX.has(s.id)?' (קיים)':''}</option>`).join('')}</select></label>
     <input type="number" min="0" max="100" step="any" placeholder="ציון (מתוך 100)" dir="ltr" value="${BG.sc[g.s]??''}" oninput="BG.sc[${g.s}]=this.value">
