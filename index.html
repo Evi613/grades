@@ -197,15 +197,24 @@ async function bgEx(){
 let NF={};
 function bgRender(){$('bgnf').checked?nfDraw():(BG.doc?bgDraw():($('bgl').innerHTML='',bgSum()))}
 function bgMode(){$('bgfm').hidden=$('bgnf').checked;$('bgh').hidden=false;bgRender()}
+let GEN=0;
+const tmo=(ms,m)=>new Promise((_,no)=>setTimeout(()=>no(new Error(m)),ms));
 async function bgLoad(f){
   const E=$('bge');E.style.color='';
   if(!f||f.type!=='application/pdf')return E.textContent='נא לבחור קובץ PDF';
-  E.textContent='טוען...';
+  const my=++GEN;
+  E.textContent='טוען רכיבים...';
   try{
-    await libs();
-    BG.bytes=new Uint8Array(await f.arrayBuffer());
-    BG.doc=await pdfjsLib.getDocument({data:BG.bytes.slice(0)}).promise;
-  }catch(e){BG={};return E.textContent='שגיאה בטעינת הקובץ: '+e.message}
+    if(BG.doc){const d=BG.doc;BG={};try{await Promise.race([d.destroy(),new Promise(r=>setTimeout(r,3000))])}catch(e){}}
+    await Promise.race([libs(),tmo(20000,'טעינת הרכיבים מהאינטרנט נכשלה או איטית מדי. רענן את הדף ונסה שוב')]);
+    E.textContent=`קורא את הקובץ (${Math.round(f.size/1048576)}MB)...`;
+    const bytes=new Uint8Array(await f.arrayBuffer());
+    const task=pdfjsLib.getDocument({data:bytes});
+    task.onProgress=p=>{if(my===GEN&&p.total)E.textContent=`מעבד את הקובץ... ${Math.round(p.loaded/p.total*100)}%`};
+    const doc=await Promise.race([task.promise,tmo(120000,'עיבוד הקובץ לקח יותר מדי זמן. נסה לרענן את הדף, ואם זה חוזר, פצל את הקובץ לשניים')]);
+    if(my!==GEN){doc.destroy();return}
+    BG={file:f,doc};
+  }catch(e){if(my===GEN){BG={};E.textContent='שגיאה בטעינת הקובץ: '+e.message}return}
   BG.n=BG.doc.numPages;BG.name=f.name;
   for(const k in TH)delete TH[k];for(const k in BIGI)delete BIGI[k];for(const k in BIGL)delete BIGL[k];
   bgReset();
@@ -312,10 +321,11 @@ async function pageImg(i,w){
   return c.toDataURL('image/jpeg',.7);
 }
 function bgHydrate(){
+  const gen=GEN;
   document.querySelectorAll('#bgl img[data-i]').forEach(im=>{
     const i=+im.dataset.i,C=im.dataset.k==='b'?BIGI:TH;
     if(C[i]){im.src=C[i];return}
-    HQ=HQ.then(async()=>{if(!C[i])C[i]=await pageImg(i,im.dataset.k==='b'?480:110);im.src=C[i]}).catch(()=>{});
+    HQ=HQ.then(async()=>{if(gen!==GEN)return;if(!C[i])C[i]=await pageImg(i,im.dataset.k==='b'?480:110);im.src=C[i]}).catch(()=>{});
   });
 }
 async function bgSave(){
@@ -330,7 +340,7 @@ async function bgSave(){
   const ns=todo.filter(g=>{const v=BG.sc[g.s];return v===undefined||v===''}).length;
   if(ns&&!confirm(`ל-${ns} מבחנים לא הוזן ציון. אפשר להוסיף ציונים אחר כך דרך "ציונים בלבד". לשמור בכל זאת?`))return;
   let src;
-  try{await libs();src=await PDFLib.PDFDocument.load(BG.bytes)}catch(e){return S.textContent='שגיאה בעיבוד הקובץ: '+e.message}
+  try{await libs();src=await PDFLib.PDFDocument.load(new Uint8Array(await BG.file.arrayBuffer()))}catch(e){return S.textContent='שגיאה בעיבוד הקובץ: '+e.message}
   let ok=0,bad=0;
   for(const g of todo){
     const sid=eff(g,list);S.textContent=`שומר ${ok+bad+1}/${todo.length}...`;
