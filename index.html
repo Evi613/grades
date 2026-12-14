@@ -32,6 +32,7 @@ summary{cursor:pointer;font-weight:700}
 #v.wide{max-width:1400px}
 #bgl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}#bgl .card{margin:0}
 .sm{padding:4px 9px;font-size:.8rem}
+.pk{position:absolute;z-index:40;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;box-shadow:0 8px 24px rgba(0,0,0,.35);width:min(660px,calc(100vw - 16px))}.pk button{text-align:start}.pk .cur{background:var(--acc);color:var(--accin)}.pk .used{opacity:.45}
 .lb{position:fixed;inset:0;background:rgba(0,0,0,.78);display:flex;align-items:flex-start;justify-content:center;z-index:50;overflow:auto;padding:16px;cursor:zoom-out}.lb img{width:min(96vw,1000px);height:auto;background:#fff;border-radius:6px}
 @media(max-width:900px){#bgl{grid-template-columns:1fr}}.bgi img{width:100%;min-height:80px;border:1px solid var(--line);border-radius:4px;background:var(--bg)}
 .th{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}.tn{width:44px;min-height:40px;border:1px solid var(--line);cursor:pointer;background:var(--bg)}.tn:hover{outline:2px solid var(--acc)}
@@ -240,6 +241,21 @@ async function nfSave(){
   if(!TL.includes(t))TL.push(t);
   nfDraw();
 }
+const closePk=()=>document.querySelectorAll('.pk').forEach(x=>x.remove());
+function bgPick(s,btn){
+  closePk();
+  const list=cb(),segs=bgSegs(),g=segs.find(x=>x.s===s),cur=eff(g,list);
+  const used=new Set(segs.filter(x=>x.s!==s).map(x=>eff(x,list)));
+  const o=document.createElement('div');o.className='pk';
+  o.innerHTML=`<button class="g sm ${cur==='-'?'cur':''}" onclick="pkSel(${s},'-')">— דלג —</button>`+
+    list.map(st=>`<button class="g sm ${st.id===cur?'cur':used.has(st.id)||EX.has(st.id)?'used':''}" title="${used.has(st.id)?'כבר משובץ למבחן אחר':EX.has(st.id)?'כבר קיים מבחן בשם הזה':''}" onclick="pkSel(${s},'${st.id}')">${esc(st.full_name)}</button>`).join('');
+  document.body.appendChild(o);
+  const r=btn.getBoundingClientRect(),W=document.documentElement.clientWidth,w=o.offsetWidth;
+  o.style.top=(r.bottom+scrollY+4)+'px';
+  o.style.right=Math.max(8,Math.min(W-r.right,W-w-8))+'px';
+}
+function pkSel(s,id){closePk();bgMan(s,id)}
+addEventListener('mousedown',e=>{if(!e.target.closest('.pk,.pkb'))closePk()});
 const BIGL={};
 async function bgZoom(i){
   const o=document.createElement('div');
@@ -247,7 +263,7 @@ async function bgZoom(i){
   o.onclick=()=>o.remove();document.body.appendChild(o);
   try{if(!BIGL[i])BIGL[i]=await pageImg(i,1100);o.innerHTML=`<img src="${BIGL[i]}" alt="דף ${i+1}">`}catch(e){o.remove()}
 }
-addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.lb').forEach(x=>x.remove())});
+addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.lb,.pk').forEach(x=>x.remove())});
 function bgDel(i){BG.del.has(i)?BG.del.delete(i):BG.del.add(i);bgDraw()}
 function bgShift(s,d){
   const casc=$('bgcasc').checked,a=[...BG.starts].sort((x,y)=>x-y),i=a.indexOf(s),nx=a.slice(i+1),prev=a[i-1];
@@ -271,7 +287,7 @@ function bgDraw(){
     const acts=g.s>0?`<span class="row" style="gap:6px;justify-content:flex-start"><button class="g sm" title="הדף הראשון של המבחן הזה שייך לתלמיד הקודם" onclick="bgShift(${g.s},1)">↑ הדף הראשון לקודם</button><button class="g sm" title="הדף האחרון של הקודם שייך לתלמיד הזה" onclick="bgShift(${g.s},-1)">↓ דף מהקודם לכאן</button><button class="g sm" onclick="bgMerge(${g.s})">מזג עם הקודם</button></span>`:'';
     return `<div class="card bgc"><div class="bgi"><img class="${BG.del.has(g.s)?'dl':''}" data-k="b" data-i="${g.s}" alt="דף ראשון" style="cursor:zoom-in" title="לחץ להגדלה" onclick="bgZoom(${g.s})"><button class="g" style="margin-top:6px;padding:4px 10px" onclick="bgDel(${g.s})">${BG.del.has(g.s)?'שחזר דף':'מחק דף זה'}</button></div><div>
     <div class="row"><b>מבחן ${g.k+1} · <span style="${np!==per?'color:var(--y)':''}">${np} דפים</span></b>${acts}</div>
-    <label>תלמיד<select onchange="bgMan(${g.s},this.value)"><option value="-" ${sid==='-'?'selected':''}>— דלג —</option>${list.map(s=>`<option value="${s.id}" ${s.id===sid?'selected':''}>${esc(s.full_name)}${EX.has(s.id)?' (קיים)':''}</option>`).join('')}</select></label>
+    <div style="margin:10px 0;font-weight:500;font-size:.92rem">תלמיד<button type="button" class="g pkb" style="display:block;width:100%;margin-top:4px;text-align:start" onclick="bgPick(${g.s},this)">${sid==='-'?'— דלג —':esc((list.find(x=>x.id===sid)||{}).full_name||'—')}${EX.has(sid)?' (קיים)':''} ▾</button></div>
     <input type="number" min="0" max="100" step="any" placeholder="ציון (מתוך 100)" dir="ltr" value="${BG.sc[g.s]??''}" oninput="BG.sc[${g.s}]=this.value">
     <div class="th">${th.join('')}</div><div class="e" style="${m==='נשמר ✓'?'color:var(--ok)':''}">${esc(m)}</div></div></div>`}).join('');
   bgHydrate();
