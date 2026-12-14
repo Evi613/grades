@@ -11,7 +11,7 @@
 @media(prefers-color-scheme:dark){:root{--bg:#10161c;--card:#18212a;--ink:#e8eef3;--mut:#93a1ae;--acc:#2dd4bf;--accin:#06201d;--line:#2a3743;--bad:#ff8a7a;--ok:#2dd4bf;--g:#4ade80;--y:#facc15;--r:#ff8a7a}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:Heebo,"Segoe UI",Arial,sans-serif;line-height:1.5}
-#v{max-width:760px;margin:0 auto;padding:16px}
+#v{max-width:960px;margin:0 auto;padding:16px}
 h1{font-size:1.6rem;font-weight:800;margin:0 0 4px}
 .m{color:var(--mut);font-size:.9rem}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:12px 0}
@@ -28,6 +28,8 @@ button.g{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .e{color:var(--bad);min-height:1.3em;font-size:.9rem;margin:6px 0}
 .sc{font-size:1.5rem;font-weight:800}
 summary{cursor:pointer;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}.grid .card{margin:0}
+.drop{border:2px dashed var(--line);border-radius:8px;padding:12px;text-align:center;color:var(--mut);font-size:.88rem;margin:8px 0;cursor:pointer;word-break:break-all}.drop:hover{border-color:var(--acc)}
 table{width:100%;border-collapse:collapse;font-size:.92rem}
 th,td{text-align:start;padding:7px 6px;border-bottom:1px solid var(--line)}
 @media print{.np,.top,.tabs{display:none!important}body{background:#fff;color:#000}.card{border:0}}
@@ -140,31 +142,71 @@ function fill(id){
   $(id+'s').innerHTML=studs.filter(s=>s.class_name===c).map(s=>`<option value="${s.id}">${esc(s.full_name)} (${esc(s.username)})</option>`).join('');
   if(id==='r')loadR();
 }
+let UP={},EX=new Set(),OPEN=new Set();
+const cs=()=>studs.filter(s=>s.class_name===$('uc').value);
 function upTab(){
   if(!studs.length)return $('t').innerHTML='<p class="m">אין תלמידים עדיין. עבור ללשונית "תלמידים" כדי לייבא.</p>';
-  $('t').innerHTML=`<div class="card">${pick('u')}
-  <label>סוג<select id="k"><option value="test">מבחן</option><option value="quiz">בוחן</option></select></label>
-  <label>שם (בחר קיים כדי שהמבחן יתאחד לכל הכיתה)<input id="ti" list="tl" placeholder="למשל: מבחן פרק 3"><datalist id="tl">${TL.map(t=>`<option value="${esc(t)}">`).join('')}</datalist></label>
-  <div class="two"><label>ציון<input id="sc" type="number" step="any" dir="ltr"></label><label>מתוך<input id="mx" type="number" value="100" dir="ltr"></label></div>
-  <label>קובץ PDF (עד 5MB)<input id="f" type="file" accept="application/pdf"></label>
-  <div class="e" id="er"></div><button onclick="up()">העלה</button></div>`;
-  fill('u');
+  $('t').innerHTML=`<div class="card"><div class="two"><label>כיתה<select id="uc" onchange="ugrid()">${cls.map(c=>`<option>${esc(c)}</option>`).join('')}</select></label>
+  <label>סוג<select id="k"><option value="test">מבחן</option><option value="quiz">בוחן</option></select></label></div>
+  <label>שם המבחן (אחיד לכל ההעלאה)<input id="ti" list="tl" placeholder="למשל: מבחן פרק 3" onchange="ugrid()"><datalist id="tl">${TL.map(t=>`<option value="${esc(t)}">`).join('')}</datalist></label>
+  <div class="drop" style="cursor:default" ondragover="event.preventDefault()" ondrop="bulkDrop(event)">אפשר לגרור לכאן את כל הקבצים יחד: הם ימוינו לפי שם הקובץ ויוצבו לפי סדר הרשימה (ואז לבדוק ולתקן), או לגרור קובץ לכל תלמיד בנפרד. הציון מתוך 100.</div></div>
+  <div id="ug" class="grid"></div><div class="card row np"><span id="us2" class="e"></span><button onclick="saveAll()">שמור הכול</button></div>`;
+  ugrid();
 }
-async function up(){
-  const E=$('er'),sid=$('us').value,ti=$('ti').value.trim(),f=$('f').files[0];
-  E.style.color='';
-  if(!sid||!ti)return E.textContent='חסר שם או תלמיד';
-  if(f&&(f.type!=='application/pdf'||f.size>5242880))return E.textContent='הקובץ חייב להיות PDF עד 5MB. סרוק ב-150-200 DPI';
-  E.textContent='שומר...';
-  let path=null;
-  if(f){path=`${sid}/${Date.now()}.pdf`;
-    const {error}=await sb.storage.from('exams').upload(path,f,{contentType:'application/pdf'});
-    if(error)return E.textContent='שגיאת העלאה: '+error.message}
-  const sc=$('sc').value;
-  const {error}=await sb.from('results').insert({student_id:sid,kind:$('k').value,title:ti,score:sc===''?null:+sc,max_score:+$('mx').value||100,file_path:path});
-  if(error){if(path)await sb.storage.from('exams').remove([path]);return E.textContent='שגיאה: '+error.message}
-  E.style.color='var(--ok)';E.textContent='נשמר ✓';
-  $('ti').value='';$('sc').value='';$('f').value='';
+async function ugrid(){
+  UP={};EX=new Set();
+  const t=$('ti').value.trim(),ids=cs().map(s=>s.id);
+  if(t&&ids.length){const {data}=await sb.from('results').select('student_id').eq('title',t).in('student_id',ids);EX=new Set((data||[]).map(r=>r.student_id))}
+  draw();
+}
+function draw(){
+  $('ug').innerHTML=cs().map(s=>{
+    const u=UP[s.id]||{},ex=EX.has(s.id);
+    return `<div class="card" ondragover="event.preventDefault()" ondrop="dropF(event,'${s.id}')"><b>${esc(s.full_name)}</b>
+    ${ex?'<div class="m">כבר קיים מבחן בשם הזה</div>':`<div class="drop" onclick="pickF('${s.id}')">${u.file?esc(u.file.name):'גרור PDF או לחץ'}</div>
+    <input type="number" min="0" max="100" step="any" placeholder="ציון" dir="ltr" value="${u.score??''}" oninput="setSc('${s.id}',this.value)">`}
+    <div class="e">${esc(u.msg||'')}</div></div>`}).join('');
+}
+function setF(id,f){
+  const u=UP[id]=UP[id]||{};
+  if(f.type!=='application/pdf')u.msg='רק קבצי PDF';
+  else if(f.size>5242880)u.msg='הקובץ גדול מ-5MB';
+  else{u.file=f;u.msg=''}
+}
+function dropF(e,id){e.preventDefault();e.stopPropagation();const f=e.dataTransfer.files[0];if(f){setF(id,f);draw()}}
+function pickF(id){const i=document.createElement('input');i.type='file';i.accept='application/pdf';i.onchange=()=>{if(i.files[0]){setF(id,i.files[0]);draw()}};i.click()}
+function setSc(id,v){(UP[id]=UP[id]||{}).score=v}
+function bulkDrop(e){
+  e.preventDefault();
+  const fs=[...e.dataTransfer.files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+  const free=cs().filter(s=>!EX.has(s.id)&&!(UP[s.id]&&UP[s.id].file));
+  $('us2').textContent=fs.length>free.length?`נגררו ${fs.length} קבצים אבל יש ${free.length} מקומות פנויים. העודפים לא נקלטו`:'';
+  fs.slice(0,free.length).forEach((f,i)=>setF(free[i].id,f));
+  draw();
+}
+async function saveAll(){
+  const t=$('ti').value.trim(),k=$('k').value,S=$('us2');
+  if(!t)return S.textContent='חסר שם מבחן';
+  const todo=cs().filter(s=>!EX.has(s.id)&&UP[s.id]&&(UP[s.id].file||(UP[s.id].score!==undefined&&UP[s.id].score!=='')));
+  if(!todo.length)return S.textContent='אין מה לשמור';
+  let ok=0,bad=0;
+  for(const s of todo){
+    const u=UP[s.id];S.textContent=`שומר ${ok+bad+1}/${todo.length}...`;
+    const sc=u.score===undefined||u.score===''?null:+u.score;
+    if(sc!==null&&(isNaN(sc)||sc<0||sc>100)){u.msg='ציון לא תקין';bad++;continue}
+    let path=null;
+    if(u.file){
+      path=`${s.id}/${Date.now()}.pdf`;
+      const {error}=await sb.storage.from('exams').upload(path,u.file,{contentType:'application/pdf'});
+      if(error){u.msg='שגיאת העלאה: '+error.message;bad++;continue}
+    }
+    const {error}=await sb.from('results').insert({student_id:s.id,kind:k,title:t,score:sc,max_score:100,file_path:path});
+    if(error){if(path)await sb.storage.from('exams').remove([path]);u.msg='שגיאה: '+error.message;bad++;continue}
+    EX.add(s.id);delete UP[s.id];ok++;
+  }
+  S.textContent=`נשמרו ${ok}`+(bad?`, נכשלו ${bad} (מסומנים בכרטיסים)`:'');
+  if(!TL.includes(t))TL.push(t);
+  draw();
 }
 function rsTab(m='s'){
   if(!studs.length)return $('t').innerHTML='<p class="m">אין תלמידים עדיין.</p>';
@@ -205,19 +247,24 @@ async function del(id,p){
   await sb.from('results').delete().eq('id',id);
   loadR();
 }
+function tg(i,o){o?OPEN.add(cls[i]):OPEN.delete(cls[i])}
+function printAll(){document.querySelectorAll('#t details').forEach(d=>d.open=true);print()}
 function stTab(){
+  const grp=cls.map((c,i)=>{
+    const L=studs.filter(s=>s.class_name===c);
+    return `<details class="card" ${OPEN.has(c)?'open':''} ontoggle="tg(${i},this.open)"><summary>${esc(c)} (${L.length})</summary>
+    <table><tr><th>שם משתמש</th><th>שם</th><th>מצב</th><th class="np"></th></tr>
+    ${L.map(s=>`<tr><td dir="ltr">${esc(s.username)}</td><td>${esc(s.full_name)}</td><td>${s.must_change?'ממתין':'פעיל'}</td><td class="np"><button class="g" onclick="rst('${s.id}')">איפוס</button> <button class="g" onclick="renS('${s.id}')">עריכה</button> <button class="g" onclick="delS('${s.id}')">מחיקה</button></td></tr>`).join('')}</table></details>`}).join('');
   $('t').innerHTML=`<details class="card np"><summary>ייבוא תלמידים</summary><p class="m">קובץ CSV בפורמט: username,full_name,class_name</p>
   <input id="cf" type="file" accept=".csv,text/csv"><label>או הדבק כאן<textarea id="ct" rows="4" dir="ltr"></textarea></label>
   <div class="e" id="er"></div><button onclick="imp()">ייבא</button></details>
   <details class="card np"><summary>שינוי שם כיתה</summary><p class="m">משנה את שם הכיתה לכל התלמידים בה (למשל בתחילת שנה חדשה). שמות המשתמש לא משתנים.</p>
   <div class="two"><label>כיתה<select id="rc">${cls.map(c=>`<option>${esc(c)}</option>`).join('')}</select></label><label>שם חדש<input id="rn" placeholder="יב'"></label></div>
   <button onclick="renC()">שנה</button></details>
-  <div class="card np"><b>הוספת תלמיד</b>
+  <details class="card np"><summary>הוספת תלמיד</summary>
   <div class="two"><label>כיתה<input id="ac" list="cl" placeholder="יא'"><datalist id="cl">${cls.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></label><label>שם משתמש<input id="au" value="${nextU()}" dir="ltr"></label></div>
-  <label>שם מלא<input id="an"></label><div class="e" id="er2"></div><button onclick="addS()">הוסף</button></div>
-  <div class="card"><div class="row"><b>תלמידים (${studs.length})</b><button class="g np" onclick="print()">הדפסה</button></div>
-  <table><tr><th>כיתה</th><th>שם משתמש</th><th>שם</th><th>מצב</th><th class="np"></th></tr>
-  ${studs.map(s=>`<tr><td>${esc(s.class_name)}</td><td dir="ltr">${esc(s.username)}</td><td>${esc(s.full_name)}</td><td>${s.must_change?'ממתין':'פעיל'}</td><td class="np"><button class="g" onclick="rst('${s.id}')">איפוס</button> <button class="g" onclick="renS('${s.id}')">עריכה</button> <button class="g" onclick="delS('${s.id}')">מחיקה</button></td></tr>`).join('')}</table></div>`;
+  <label>שם מלא<input id="an"></label><div class="e" id="er2"></div><button onclick="addS()">הוסף</button></details>
+  <div class="row np" style="margin:14px 0 4px"><b>תלמידים (${studs.length})</b><button class="g" onclick="printAll()">הדפסה</button></div>${grp}`;
   $('cf').onchange=async e=>{$('ct').value=await e.target.files[0].text()};
 }
 async function imp(){
@@ -271,6 +318,7 @@ async function delS(id){
   if(r.err)return alert('שגיאה: '+r.err);
   adminView('st');
 }
+addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>e.preventDefault());
 start();
 </script>
 </body>
