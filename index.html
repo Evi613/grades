@@ -161,7 +161,7 @@ function fill(id){
 }
 let EX=new Set(),OPEN=new Set();
 /* ---------- upload from one big PDF ---------- */
-let BG={};const TH={},BIGI={};let HQ=Promise.resolve();const LS={};
+let CROP=0.35;let BG={};const TH={},BIGI={};let HQ=Promise.resolve();const LS={};
 const cb=()=>studs.filter(s=>s.class_name===$('bc').value);
 const loadS=u=>LS[u]||(LS[u]=new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=()=>no(new Error('טעינת רכיב נכשלה'));document.head.appendChild(e)}));
 async function libs(){
@@ -180,6 +180,7 @@ function bgTab(){
     <label class="f1">כיתה<select id="bc" onchange="bgEx(true)">${cls.map(c=>`<option>${esc(c)}</option>`).join('')}</select></label>
     <label class="f1">סוג<select id="bk"><option value="test">מבחן</option><option value="quiz">בוחן</option></select></label>
     <label class="f3">שם המבחן<input id="ti2" list="tl2" placeholder="למשל: מבחן פרק 3" onchange="bgEx()"><datalist id="tl2">${TL.map(t=>`<option value="${esc(t)}">`).join('')}</datalist></label>
+    <label class="f1">תצוגת דף ראשון<select id="bgcrop" onchange="setCrop()"><option value="0.35">שליש עליון</option><option value="0.5">חצי עליון</option><option value="1">דף מלא</option></select></label>
     <label class="f1">דפים למבחן<input id="bgp" type="number" min="1" value="5" dir="ltr" onchange="if(BG.doc)bgReset()"></label>
     <label class="f3">קובץ PDF (אפשר גם לגרור לכאן)<input id="bgf" type="file" accept="application/pdf" onchange="bgLoad(this.files[0])"></label>
   </div>
@@ -201,6 +202,7 @@ async function bgEx(force){
   }
   if(force===true||[...EX].sort().join()!==before)bgRender();
 }
+function setCrop(){CROP=+$('bgcrop').value;for(const k in BIGI)delete BIGI[k];if(BG.doc)bgDraw()}
 function bgRender(){BG.doc?bgDraw():($('bgl').innerHTML='',bgSum())}
 let GEN=0;
 const tmo=(ms,m)=>new Promise((_,no)=>setTimeout(()=>no(new Error(m)),ms));
@@ -318,11 +320,11 @@ function bgDraw(){
     <div class="th">${th.join('')}</div><div class="e" style="${m==='נשמר ✓'?'color:var(--ok)':''}">${esc(m)}</div></div></div>`}).join('');
   bgHydrate();bgSum();
 }
-async function pageImg(i,w){
+async function pageImg(i,w,frac=1){
   const doc=BG.doc;
   const go=async()=>{
     const pg=await doc.getPage(i+1),v=pg.getViewport({scale:1}),vp=pg.getViewport({scale:w/v.width});
-    const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+    const c=document.createElement('canvas');c.width=vp.width;c.height=Math.max(1,Math.round(vp.height*frac));
     await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
     pg.cleanup();
     return c.toDataURL('image/jpeg',.7);
@@ -335,7 +337,7 @@ function bgHydrate(){
   document.querySelectorAll('#bgl img[data-i]').forEach(im=>{
     const i=+im.dataset.i,C=im.dataset.k==='b'?BIGI:TH;
     if(C[i]){im.src=C[i];return}
-    HQ=HQ.then(async()=>{if(gen!==GEN)return;if(!C[i])C[i]=await pageImg(i,im.dataset.k==='b'?720:110);im.src=C[i]}).catch(()=>{});
+    HQ=HQ.then(async()=>{if(gen!==GEN)return;if(!C[i])C[i]=await (im.dataset.k==='b'?pageImg(i,720,CROP):pageImg(i,110));im.src=C[i]}).catch(()=>{});
   });
 }
 async function bgSave(){
