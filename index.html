@@ -179,18 +179,23 @@ function bgTab(){
   <label style="font-weight:400"><input id="bgcasc" type="checkbox" checked style="width:auto;margin-inline-end:6px">כשמזיזים גבול, להזיז גם את כל הגבולות הבאים (מתאים כשדף אחד "זז" בכל הקובץ)</label>
   <div class="drop" style="cursor:default" ondragover="event.preventDefault()" ondrop="event.preventDefault();bgLoad(event.dataTransfer.files[0])">או גרור לכאן את ה-PDF הגדול</div></div>
   <div class="e" id="bge"></div></div><div id="bgl"></div>
-  <div class="card row np"><span class="m">לחיצה על תמונה קטנה מתחילה שם מבחן חדש. "מזג" מחבר מבחן לקודם.</span><button onclick="bgSave()">שמור הכול</button></div>`;
+  <div class="card np"><div id="bgsum"></div><div class="row" style="margin-top:8px"><span id="bgs" class="e"></span><button onclick="bgSave()">שמור הכול</button></div>
+  <div class="m" id="bgh">לחיצה על תמונה קטנה מתחילה שם מבחן חדש. "מזג" מחבר מבחן לקודם. להוספת או תיקון ציונים למבחנים שכבר הועלו: סמן "ציונים בלבד".</div></div>`;
   bgEx();
 }
+let EXR={};
 async function bgEx(){
-  EX=new Set();
+  EX=new Set();EXR={};
   const t=$('ti2').value.trim(),ids=cb().map(s=>s.id);
-  if(t&&ids.length){const {data}=await sb.from('results').select('student_id').eq('title',t).in('student_id',ids);EX=new Set((data||[]).map(r=>r.student_id))}
+  if(t&&ids.length){
+    const {data}=await sb.from('results').select('id,student_id,score,file_path').eq('title',t).in('student_id',ids);
+    (data||[]).forEach(r=>{EX.add(r.student_id);EXR[r.student_id]=r});
+  }
   NF={};bgRender();
 }
 let NF={};
-function bgRender(){$('bgnf').checked?nfDraw():(BG.doc?bgDraw():$('bgl').innerHTML='')}
-function bgMode(){$('bgfm').hidden=$('bgnf').checked;bgRender()}
+function bgRender(){$('bgnf').checked?nfDraw():(BG.doc?bgDraw():($('bgl').innerHTML='',bgSum()))}
+function bgMode(){$('bgfm').hidden=$('bgnf').checked;$('bgh').hidden=false;bgRender()}
 async function bgLoad(f){
   const E=$('bge');E.style.color='';
   if(!f||f.type!=='application/pdf')return E.textContent='נא לבחור קובץ PDF';
@@ -218,52 +223,59 @@ function bgMerge(s){BG.starts.delete(s);delete BG.man[s];bgDraw()}
 function bgMan(s,v){BG.man[s]=v;bgDraw()}
 function nfDraw(){
   $('bgl').innerHTML=cb().map(s=>{
-    const n=NF[s.id]||{},ex=EX.has(s.id),m=n.msg||(ex?'כבר קיים מבחן בשם הזה':'');
-    return `<div class="card"><b>${esc(s.full_name)}</b>${ex?'':`<input type="number" min="0" max="100" step="any" placeholder="ציון (מתוך 100)" dir="ltr" value="${n.v??''}" oninput="(NF['${s.id}']=NF['${s.id}']||{}).v=this.value">`}
-    <div class="e" style="${n.msg==='נשמר ✓'?'color:var(--ok)':''}">${esc(m)}</div></div>`}).join('');
+    const n=NF[s.id]||{},r=EXR[s.id],v=n.v!==undefined?n.v:(r&&r.score!=null?r.score:'');
+    const note=n.msg||(r?(r.file_path?'קיים · כולל קובץ':'קיים · ציון בלבד'):'');
+    return `<div class="card"><b>${esc(s.full_name)}</b>
+    <input type="number" min="0" max="100" step="any" placeholder="ציון (מתוך 100)" dir="ltr" value="${v}" oninput="(NF['${s.id}']=NF['${s.id}']||{}).v=this.value;bgSum()">
+    <div class="e" style="color:${n.msg&&n.msg.endsWith('✓')?'var(--ok)':'var(--mut)'}">${esc(note)}</div></div>`}).join('');
+  bgSum();
 }
 async function nfSave(){
-  const t=$('ti2').value.trim(),k=$('bk').value,S=$('bge');
+  const t=$('ti2').value.trim(),k=$('bk').value,S=bgS();
   S.style.color='';
   if(!t)return S.textContent='חסר שם מבחן';
-  const todo=cb().filter(s=>!EX.has(s.id)&&NF[s.id]&&NF[s.id].v!==undefined&&NF[s.id].v!=='');
-  if(!todo.length)return S.textContent='לא הוזנו ציונים';
+  const todo=cb().filter(s=>{const n=NF[s.id],r=EXR[s.id];return n&&n.v!==undefined&&n.v!==''&&(!r||+n.v!==r.score)});
+  if(!todo.length)return S.textContent='לא הוזנו ציונים חדשים';
   let ok=0,bad=0;
   for(const s of todo){
-    const sc=+NF[s.id].v;
+    const sc=+NF[s.id].v,r=EXR[s.id];
     if(isNaN(sc)||sc<0||sc>100){NF[s.id].msg='ציון לא תקין';bad++;continue}
-    const {error}=await sb.from('results').insert({student_id:s.id,kind:k,title:t,score:sc,max_score:100,file_path:null});
-    if(error){NF[s.id].msg='שגיאה: '+error.message;bad++;continue}
-    EX.add(s.id);NF[s.id]={msg:'נשמר ✓'};ok++;
+    if(r){
+      const {error}=await sb.from('results').update({score:sc}).eq('id',r.id);
+      if(error){NF[s.id].msg='שגיאה: '+error.message;bad++;continue}
+      r.score=sc;NF[s.id]={msg:'עודכן ✓'};
+    }else{
+      const {data,error}=await sb.from('results').insert({student_id:s.id,kind:k,title:t,score:sc,max_score:100,file_path:null}).select('id,student_id,score,file_path').single();
+      if(error){NF[s.id].msg='שגיאה: '+error.message;bad++;continue}
+      EX.add(s.id);EXR[s.id]=data;NF[s.id]={msg:'נשמר ✓'};
+    }
+    ok++;
   }
   S.textContent=`נשמרו ${ok}`+(bad?`, נכשלו ${bad} (מסומנים בכרטיסים)`:'');
   S.style.color=bad?'':'var(--ok)';
   if(!TL.includes(t))TL.push(t);
   nfDraw();
 }
-const closePk=()=>document.querySelectorAll('.pk').forEach(x=>x.remove());
-function bgPick(s,btn){
-  closePk();
-  const list=cb(),segs=bgSegs(),g=segs.find(x=>x.s===s),cur=eff(g,list);
-  const used=new Set(segs.filter(x=>x.s!==s).map(x=>eff(x,list)));
-  const o=document.createElement('div');o.className='pk';
-  o.innerHTML=`<button class="g sm ${cur==='-'?'cur':''}" onclick="pkSel(${s},'-')">— דלג —</button>`+
-    list.map(st=>`<button class="g sm ${st.id===cur?'cur':used.has(st.id)||EX.has(st.id)?'used':''}" title="${used.has(st.id)?'כבר משובץ למבחן אחר':EX.has(st.id)?'כבר קיים מבחן בשם הזה':''}" onclick="pkSel(${s},'${st.id}')">${esc(st.full_name)}</button>`).join('');
-  document.body.appendChild(o);
-  const r=btn.getBoundingClientRect(),W=document.documentElement.clientWidth,w=o.offsetWidth;
-  o.style.top=(r.bottom+scrollY+4)+'px';
-  o.style.right=Math.max(8,Math.min(W-r.right,W-w-8))+'px';
+const bgS=()=>{const a=$('bge'),b=$('bgs');return{set textContent(v){a.textContent=v;b.textContent=v},style:{set color(c){a.style.color=c;b.style.color=c}}}};
+function bgSum(){
+  const E=$('bgsum');if(!E)return;
+  const list=cb(),short=a=>a.length<=6?a.join(', '):a.slice(0,6).join(', ')+` ועוד ${a.length-6}`,L=[];
+  if($('bgnf').checked){
+    const miss=list.filter(s=>{const n=NF[s.id],r=EXR[s.id],v=n&&n.v!==undefined?n.v:(r?r.score:null);return v==null||v===''}).map(s=>s.full_name);
+    L.push(miss.length?[`חסר ציון ל-${miss.length} תלמידים: ${short(miss)}`,'var(--y)']:['לכל התלמידים בכיתה יש ציון','var(--ok)']);
+  }else{
+    if(!BG.doc){E.innerHTML='';return}
+    const segs=bgSegs(),cnt={},ids=segs.map(g=>eff(g,list));
+    ids.forEach(x=>{cnt[x]=(cnt[x]||0)+1});
+    const dup=list.filter(s=>cnt[s.id]>1).map(s=>`${s.full_name} (${cnt[s.id]} פעמים)`);
+    const un=list.filter(s=>!cnt[s.id]&&!EX.has(s.id)).map(s=>s.full_name);
+    const nosc=segs.filter((g,i)=>ids[i]!=='-'&&!EX.has(ids[i])&&!BG.done[g.s]&&(BG.sc[g.s]===undefined||BG.sc[g.s]==='')).length;
+    L.push(dup.length?['שובצו יותר מפעם אחת: '+dup.join(', '),'var(--bad)']:['אין תלמידים ששובצו פעמיים','var(--ok)']);
+    L.push(un.length?[`לא שובצו: ${un.length} תלמידים (${short(un)})`,'var(--y)']:['כל התלמידים שובצו','var(--ok)']);
+    if(nosc)L.push([`${nosc} מבחנים בלי ציון`,'var(--y)']);
+  }
+  E.innerHTML=L.map(([t,c])=>`<div style="color:${c};font-size:.9rem">${esc(t)}</div>`).join('');
 }
-function pkSel(s,id){closePk();bgMan(s,id)}
-addEventListener('mousedown',e=>{if(!e.target.closest('.pk,.pkb'))closePk()});
-const BIGL={};
-async function bgZoom(i){
-  const o=document.createElement('div');
-  o.className='lb';o.innerHTML='<span style="color:#fff">טוען...</span>';
-  o.onclick=()=>o.remove();document.body.appendChild(o);
-  try{if(!BIGL[i])BIGL[i]=await pageImg(i,1100);o.innerHTML=`<img src="${BIGL[i]}" alt="דף ${i+1}">`}catch(e){o.remove()}
-}
-addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.lb,.pk').forEach(x=>x.remove())});
 function bgDel(i){BG.del.has(i)?BG.del.delete(i):BG.del.add(i);bgDraw()}
 function bgShift(s,d){
   const casc=$('bgcasc').checked,a=[...BG.starts].sort((x,y)=>x-y),i=a.indexOf(s),nx=a.slice(i+1),prev=a[i-1];
@@ -288,9 +300,9 @@ function bgDraw(){
     return `<div class="card bgc"><div class="bgi"><img class="${BG.del.has(g.s)?'dl':''}" data-k="b" data-i="${g.s}" alt="דף ראשון" style="cursor:zoom-in" title="לחץ להגדלה" onclick="bgZoom(${g.s})"><button class="g" style="margin-top:6px;padding:4px 10px" onclick="bgDel(${g.s})">${BG.del.has(g.s)?'שחזר דף':'מחק דף זה'}</button></div><div>
     <div class="row"><b>מבחן ${g.k+1} · <span style="${np!==per?'color:var(--y)':''}">${np} דפים</span></b>${acts}</div>
     <div style="margin:10px 0;font-weight:500;font-size:.92rem">תלמיד<button type="button" class="g pkb" style="display:block;width:100%;margin-top:4px;text-align:start" onclick="bgPick(${g.s},this)">${sid==='-'?'— דלג —':esc((list.find(x=>x.id===sid)||{}).full_name||'—')}${EX.has(sid)?' (קיים)':''} ▾</button></div>
-    <input type="number" min="0" max="100" step="any" placeholder="ציון (מתוך 100)" dir="ltr" value="${BG.sc[g.s]??''}" oninput="BG.sc[${g.s}]=this.value">
+    <input type="number" min="0" max="100" step="any" placeholder="ציון (מתוך 100)" dir="ltr" value="${BG.sc[g.s]??''}" oninput="BG.sc[${g.s}]=this.value;bgSum()">
     <div class="th">${th.join('')}</div><div class="e" style="${m==='נשמר ✓'?'color:var(--ok)':''}">${esc(m)}</div></div></div>`}).join('');
-  bgHydrate();
+  bgHydrate();bgSum();
 }
 async function pageImg(i,w){
   const pg=await BG.doc.getPage(i+1),v=pg.getViewport({scale:1}),vp=pg.getViewport({scale:w/v.width});
@@ -307,13 +319,15 @@ function bgHydrate(){
 }
 async function bgSave(){
   if($('bgnf').checked)return nfSave();
-  const t=$('ti2').value.trim(),k=$('bk').value,S=$('bge');S.style.color='';
+  const t=$('ti2').value.trim(),k=$('bk').value,S=bgS();S.style.color='';
   if(!BG.doc)return S.textContent='בחר קובץ PDF';
   if(!t)return S.textContent='חסר שם מבחן';
   const list=cb(),segs=bgSegs(),cnt={};
   segs.forEach(g=>{const x=eff(g,list);cnt[x]=(cnt[x]||0)+1});
   const todo=segs.filter(g=>{const x=eff(g,list);return x!=='-'&&cnt[x]===1&&!EX.has(x)&&!BG.done[g.s]});
   if(!todo.length)return S.textContent='אין מה לשמור. בדוק דילוגים, כפילויות ומבחנים קיימים';
+  const ns=todo.filter(g=>{const v=BG.sc[g.s];return v===undefined||v===''}).length;
+  if(ns&&!confirm(`ל-${ns} מבחנים לא הוזן ציון. אפשר להוסיף ציונים אחר כך דרך "ציונים בלבד". לשמור בכל זאת?`))return;
   let src;
   try{await libs();src=await PDFLib.PDFDocument.load(BG.bytes)}catch(e){return S.textContent='שגיאה בעיבוד הקובץ: '+e.message}
   let ok=0,bad=0;
@@ -339,7 +353,7 @@ async function bgSave(){
   }
   S.textContent=`נשמרו ${ok}`+(bad?`, נכשלו ${bad} (מסומנים בכרטיסים)`:'');S.style.color=bad?'':'var(--ok)';
   if(!TL.includes(t))TL.push(t);
-  bgDraw();
+  await bgEx();
 }
 function rsTab(m='s'){
   if(!studs.length)return $('t').innerHTML='<p class="m">אין תלמידים עדיין.</p>';
