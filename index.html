@@ -32,6 +32,7 @@ summary{cursor:pointer;font-weight:700}
 #v.wide{max-width:1400px}
 #bgl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}#bgl .card{margin:0}
 .sm{padding:4px 9px;font-size:.8rem}
+.si{width:84px;margin:0;padding:6px;text-align:center;font-weight:800;font-size:1rem}
 .pk{position:absolute;z-index:40;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;box-shadow:0 8px 24px rgba(0,0,0,.35);width:min(660px,calc(100vw - 16px))}.pk button{text-align:start}.pk .cur{background:var(--acc);color:var(--accin)}.pk .used{opacity:.45}
 .lb{position:fixed;inset:0;background:rgba(0,0,0,.78);display:flex;align-items:flex-start;justify-content:center;z-index:50;overflow:auto;padding:16px;cursor:zoom-out}.lb img{width:min(96vw,1000px);height:auto;background:#fff;border-radius:6px}
 @media(max-width:900px){#bgl{grid-template-columns:1fr}}.bgi img{width:100%;min-height:80px;border:1px solid var(--line);border-radius:4px;background:var(--bg)}
@@ -224,10 +225,10 @@ function bgMan(s,v){BG.man[s]=v;bgDraw()}
 function nfDraw(){
   $('bgl').innerHTML=cb().map(s=>{
     const n=NF[s.id]||{},r=EXR[s.id],v=n.v!==undefined?n.v:(r&&r.score!=null?r.score:'');
-    const note=n.msg||(r?(r.file_path?'קיים · כולל קובץ':'קיים · ציון בלבד'):'');
+    const note=n.msg||(r?`קיים · ${r.file_path?'יש קובץ':'אין קובץ'} · ${r.score!=null?'יש ציון':'אין ציון'}`:'');
     return `<div class="card"><b>${esc(s.full_name)}</b>
     <input type="number" min="0" max="100" step="any" placeholder="ציון (מתוך 100)" dir="ltr" value="${v}" oninput="(NF['${s.id}']=NF['${s.id}']||{}).v=this.value;bgSum()">
-    <div class="e" style="color:${n.msg&&n.msg.endsWith('✓')?'var(--ok)':'var(--mut)'}">${esc(note)}</div></div>`}).join('');
+    <div class="e" style="color:${n.msg&&n.msg.endsWith('✓')?'var(--ok)':(!n.msg&&r&&r.score==null&&(n.v===undefined||n.v===''))?'var(--y)':'var(--mut)'}">${esc(note)}</div></div>`}).join('');
   bgSum();
 }
 async function nfSave(){
@@ -375,11 +376,45 @@ async function loadC(){
 function showC(){
   const t=$('ct2').value,c=$('cc').value;
   if(!t)return $('rl').innerHTML='<p class="m">אין עדיין מבחנים לכיתה הזו.</p>';
-  const L=studs.filter(s=>s.class_name===c).map(s=>({s,r:CR.find(r=>r.student_id===s.id&&r.title===t)}));
-  const v=L.filter(x=>x.r&&x.r.score!=null).map(x=>pct(x.r));
-  const avg=v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):null;
-  const rows=L.map(({s,r})=>`<tr><td>${esc(s.full_name)}</td><td style="font-weight:800;color:${r?col(r):''}">${r&&r.score!=null?r.score+'/'+(r.max_score||100):'—'}</td><td class="np">${r&&r.file_path?`<button class="g" onclick="openF('${esc(r.file_path)}')">צפייה</button>`:''}</td></tr>`).join('');
-  $('rl').innerHTML=`<div class="card"><div class="row"><b>${esc(t)}</b><span class="m">${v.length}/${L.length} ציונים${avg!=null?' · ממוצע '+avg+'%':''}</span></div><table>${rows}</table></div>`;
+  const rows=studs.filter(s=>s.class_name===c).map(s=>{
+    const r=CR.find(x=>x.student_id===s.id&&x.title===t),mx=r&&r.max_score&&r.max_score!==100?r.max_score:100;
+    return `<tr><td>${esc(s.full_name)}</td>
+    <td style="white-space:nowrap"><input class="si" type="number" min="0" max="100" step="any" dir="ltr" value="${r&&r.score!=null?r.score:''}" style="color:${r?col(r):''}" onchange="saveSc('${s.id}',this)" onkeydown="siKey(event,this)"> <span class="m">/${mx}</span> <span id="ss${s.id}" class="m"></span></td>
+    <td class="np">${r&&r.file_path?`<button class="g" onclick="openF('${esc(r.file_path)}')">צפייה</button>`:''}</td></tr>`}).join('');
+  $('rl').innerHTML=`<div class="card"><div class="row"><b>${esc(t)}</b><span class="m" id="cav"></span></div>
+  <p class="m" style="margin:4px 0">אפשר להקליד או לתקן ציון ישירות בטבלה. הוא נשמר אוטומטית, ו-Enter עובר לתלמיד הבא.</p><table>${rows}</table></div>`;
+  cAvg();
+}
+function cAvg(){
+  const t=$('ct2').value,c=$('cc').value,L=studs.filter(s=>s.class_name===c);
+  const v=L.map(s=>CR.find(r=>r.student_id===s.id&&r.title===t)).filter(r=>r&&r.score!=null).map(pct);
+  $('cav').textContent=`${v.length}/${L.length} ציונים`+(v.length?` · ממוצע ${Math.round(v.reduce((a,b)=>a+b,0)/v.length)}%`:'');
+}
+function siKey(e,el){
+  if(e.key!=='Enter')return;
+  e.preventDefault();el.blur();
+  const all=[...document.querySelectorAll('.si')],n=all[all.indexOf(el)+1];
+  if(n)n.focus();
+}
+async function saveSc(sid,inp){
+  const t=$('ct2').value,v=inp.value.trim(),r=CR.find(x=>x.student_id===sid&&x.title===t),M=$('ss'+sid);
+  const back=()=>{inp.value=r&&r.score!=null?r.score:''};
+  if(v===''){back();return}
+  const sc=+v;
+  if(isNaN(sc)||sc<0||sc>100){M.textContent='ציון לא תקין';M.style.color='var(--bad)';back();return}
+  if(r&&r.score===sc)return;
+  M.textContent='שומר...';M.style.color='';
+  let error,row=r;
+  if(r){({error}=await sb.from('results').update({score:sc}).eq('id',r.id));if(!error)r.score=sc}
+  else{
+    const kd=(CR.find(x=>x.title===t)||{}).kind||'test';
+    const res=await sb.from('results').insert({student_id:sid,kind:kd,title:t,score:sc,max_score:100,file_path:null}).select('*').single();
+    error=res.error;if(!error){row=res.data;CR.push(row)}
+  }
+  if(error){M.textContent='שגיאה: '+error.message;M.style.color='var(--bad)';return}
+  inp.style.color=col(row);
+  M.textContent='נשמר ✓';M.style.color='var(--ok)';
+  cAvg();
 }
 async function loadR(){
   const sid=$('rs').value;
