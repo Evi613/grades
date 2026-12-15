@@ -7,8 +7,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#eef2f5;--card:#fff;--ink:#14202b;--mut:#5d6b78;--acc:#0f766e;--accin:#fff;--line:#d5dde3;--bad:#b42318;--ok:#0f766e;--g:#15803d;--y:#a16207;--r:#b91c1c}
-@media(prefers-color-scheme:dark){:root{--bg:#10161c;--card:#18212a;--ink:#e8eef3;--mut:#93a1ae;--acc:#2dd4bf;--accin:#06201d;--line:#2a3743;--bad:#ff8a7a;--ok:#2dd4bf;--g:#4ade80;--y:#facc15;--r:#ff8a7a}}
+:root{--sg:#079a3a;--sy:#d98f00;--sr:#e11d1d;--sb:#1768e0;--bg:#eef2f5;--card:#fff;--ink:#14202b;--mut:#5d6b78;--acc:#0f766e;--accin:#fff;--line:#d5dde3;--bad:#b42318;--ok:#0f766e;--g:#15803d;--y:#a16207;--r:#b91c1c}
+@media(prefers-color-scheme:dark){:root{--sg:#2bff6e;--sy:#ffe31a;--sr:#ff4545;--sb:#5cb8ff;--bg:#10161c;--card:#18212a;--ink:#e8eef3;--mut:#93a1ae;--acc:#2dd4bf;--accin:#06201d;--line:#2a3743;--bad:#ff8a7a;--ok:#2dd4bf;--g:#4ade80;--y:#facc15;--r:#ff8a7a}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:Heebo,"Segoe UI",Arial,sans-serif;line-height:1.5}
 #v{max-width:960px;margin:0 auto;padding:16px}
@@ -53,7 +53,7 @@ summary{cursor:pointer;font-weight:700}
 .drop{border:2px dashed var(--line);border-radius:8px;padding:12px;text-align:center;color:var(--mut);font-size:.88rem;margin:8px 0;cursor:pointer;word-break:break-all}.drop:hover{border-color:var(--acc)}
 table{width:100%;border-collapse:collapse;font-size:.92rem}
 th,td{text-align:start;padding:7px 6px;border-bottom:1px solid var(--line)}
-.bgw{overflow:auto;padding:8px}.bgt{width:auto;min-width:100%;font-size:.85rem}.bgt th,.bgt td{padding:2px 1px;text-align:center;white-space:nowrap}.bgt th.gs,.bgt td.gs{border-inline-start:2px solid var(--line)}.bgt .sn{text-align:start;position:sticky;inset-inline-start:0;background:var(--card);z-index:1;padding:2px 8px;min-width:120px}.bgt input{width:54px;margin:0;padding:4px 2px;text-align:center;font-weight:700;font-size:.85rem}.bgt input.tx{font-size:.68rem}.bgt input.au{background:rgba(255,255,255,.04)}.bgt input.ov{text-decoration:underline dotted}.bgt select{width:54px;margin:0;padding:4px 2px}.bgt td.off{opacity:.3}.bgt .bc{min-width:56px}
+.bgw{overflow:auto;padding:8px}.bgt{width:auto;min-width:100%;font-size:.85rem}.bgt th,.bgt td{padding:2px 1px;text-align:center;white-space:nowrap}.bgt th.gs,.bgt td.gs{border-inline-start:2px solid var(--line)}.bgt .sn{text-align:start;position:sticky;inset-inline-start:0;background:var(--card);z-index:1;padding:2px 8px;min-width:120px}.bgt input{width:54px;margin:0;padding:4px 2px;text-align:center;font-weight:800;font-size:.95rem}.bgt input.tx{font-size:.68rem}.bgt input.au{}.bgt input.ov{text-decoration:underline dotted}.bgt select{width:54px;margin:0;padding:4px 2px}.bgt td.off{opacity:.3}.bgt .bc{min-width:56px}
 @media print{.np,.top,.tabs{display:none!important}body{background:#fff;color:#000}.card{border:0}}
 </style>
 </head>
@@ -496,7 +496,7 @@ const LV={3:['A','C','COBE','KL'],4:['C','E','COBE','KL'],5:['E','G','COBE','KL'
 const WT={A:.27,C:.27,E:.27,G:.27,COBE:.20,KL:.26};
 let BD={},BC='';
 const isN=v=>typeof v==='number';
-const bcol=v=>isN(v)?(v>=80?'var(--g)':v>=60?'var(--y)':'var(--r)'):(v?'#6db3ff':'');
+const bcol=v=>isN(v)?(v>=80?'var(--sg)':v>=60?'var(--sy)':'var(--sr)'):(v?'var(--sb)':'');
 function bfin(d,k){
   const x=d[k]||{};
   if(isN(x.f))return x.f;
