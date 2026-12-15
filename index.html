@@ -480,8 +480,9 @@ function stTab(){
   $('t').innerHTML=`<details class="card np"><summary>ייבוא תלמידים</summary><p class="m">אפשר להדביק ישירות מ-Excel: שלוש עמודות — מספר, שם מלא, כיתה (שורות כותרת מדולגות). או CSV: username,full_name,class_name</p>
   <input id="cf" type="file" accept=".csv,text/csv"><label>או הדבק כאן<textarea id="ct" rows="4" dir="ltr"></textarea></label>
   <div class="e" id="er"></div><button onclick="imp()">ייבא</button></details>
-  <details class="card np"><summary>שינוי שם כיתה</summary><p class="m">משנה את שם הכיתה לכל התלמידים בה (למשל בתחילת שנה חדשה). שמות המשתמש לא משתנים.</p>
+  <details class="card np"><summary>שינוי שם כיתה</summary><p class="m">משנה את שם הכיתה לכל התלמידים בה (למשל בתחילת שנה חדשה). שמות המשתמש לא משתנים, אלא אם ממלאים תחילית (למשל 11 ← 12: מ-11-01 ל-12-01). הסיסמאות נשארות.</p>
   <div class="two"><label>כיתה<select id="rc">${cls.map(c=>`<option>${esc(c)}</option>`).join('')}</select></label><label>שם חדש<input id="rn" placeholder="יב'"></label></div>
+  <div class="two"><label>תחילית שם משתמש נוכחית (אופציונלי)<input id="pf" dir="ltr" placeholder="11"></label><label>תחילית חדשה<input id="pt" dir="ltr" placeholder="12"></label></div>
   <button onclick="renC()">שנה</button></details>
   <details class="card np"><summary>הוספת תלמיד</summary>
   <div class="two"><label>כיתה<input id="ac" list="cl" placeholder="יא'"><datalist id="cl">${cls.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></label><label>שם משתמש<input id="au" value="${nextU()}" dir="ltr"></label></div>
@@ -511,8 +512,9 @@ async function rst(id){
 async function renC(){
   const a=$('rc').value,b=$('rn').value.trim();
   if(!a||!b)return;
-  if(!confirm(`לשנות את "${a}" ל-"${b}" לכל תלמידי הכיתה?`))return;
-  const r=await call({action:'rename_class',from:a,to:b});
+  if(!confirm(`לשנות את "${a}" ל-"${b}" לכל תלמידי הכיתה?`+(($('pf').value.trim()&&$('pt').value.trim())?`\nשמות המשתמש: ${$('pf').value.trim()}-NN ← ${$('pt').value.trim()}-NN`:'')))return;
+  const pf=$('pf').value.trim(),pt=$('pt').value.trim();
+  const r=await call({action:'rename_class',from:a,to:b,prefix_from:pf,prefix_to:pt});
   if(r.err)return alert('שגיאה: '+r.err);
   adminView('st');
 }
