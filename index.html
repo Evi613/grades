@@ -23,6 +23,8 @@ h1{font-size:1.6rem;font-weight:800;margin:0 0 4px}
 label{display:block;margin:10px 0;font-weight:500;font-size:.92rem}
 input,select,textarea{width:100%;margin-top:4px;padding:10px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px}
 input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button,select,input,summary,label,.tn,.x,.xb,.drop{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:active{transform:scale(.97);filter:brightness(1.15)}
 button{font:inherit;font-weight:700;padding:9px 16px;border:0;border-radius:6px;background:var(--acc);color:var(--accin);cursor:pointer}
 button.g{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .e{color:var(--bad);min-height:1.3em;font-size:.9rem;margin:6px 0}
@@ -145,24 +147,30 @@ async function openF(path){
 
 /* ---------- admin ---------- */
 const tabs=[['bg','Upload Tests'],['rs','ציונים'],['st','תלמידים']];
-async function adminView(t='bg'){
-  const {data}=await sb.from('profiles').select('*').eq('role','student').order('username');
-  studs=data||[];cls=[...new Set(studs.map(s=>s.class_name))];
-  const {data:rr}=await sb.from('results').select('title');
-  TL=[...new Set((rr||[]).map(r=>r.title))];
-  V(hdr('מערכת ציונים')+`<h1>ניהול ציונים ומבחנים</h1><p class="m">${studs.length} תלמידים · ${cls.length} כיתות</p><div id="usg" class="m"></div><div class="tabs">${tabs.map(([k,n])=>`<button class="${k===t?'':'g'}" onclick="adminView('${k}')">${n}</button>`).join('')}</div><div id="t"></div>`);
+let LOADED=0,LASTU=0;
+async function adminView(t='bg',cached=false){
+  if(!(cached&&LOADED)){
+    const [a,b]=await Promise.all([sb.from('profiles').select('*').eq('role','student').order('username'),sb.from('results').select('title')]);
+    studs=a.data||[];cls=[...new Set(studs.map(s=>s.class_name))];
+    TL=[...new Set((b.data||[]).map(r=>r.title))];LOADED=1;
+  }
+  V(hdr('מערכת ציונים')+`<h1>ניהול ציונים ומבחנים</h1><p class="m">${studs.length} תלמידים · ${cls.length} כיתות</p><div id="usg" class="m"></div><div class="tabs">${tabs.map(([k,n])=>`<button class="${k===t?'':'g'}" onclick="adminView('${k}',true)">${n}</button>`).join('')}</div><div id="t"></div>`);
   $('v').classList.add('wide');
   ({bg:bgTab,rs:rsTab,st:stTab})[t]();
-  usage();
+  if(!cached||Date.now()-LASTU>60000)usage();else usage(true);
 }
-async function usage(){
+let UH='';
+async function usage(keep){
   const el=$('usg');if(!el)return;
+  if(keep&&UH){el.innerHTML=UH;return}
+  LASTU=Date.now();
   try{
     const {data,error}=await sb.rpc('storage_usage');
     if(error||!data||!data[0])throw 0;
     const b=Number(data[0].bytes),n=Number(data[0].files),L=1073741824,p=Math.min(100,b/L*100);
     const mb=b/1048576;
     el.innerHTML=`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span>אחסון: <b>${mb<1000?mb.toFixed(1)+' MB':(mb/1024).toFixed(2)+' GB'}</b> מתוך 1GB (${p.toFixed(1)}%) · ${n} קבצים</span><span style="flex:1;min-width:120px;max-width:260px;height:8px;border-radius:4px;background:var(--line);overflow:hidden"><span style="display:block;height:100%;width:${p}%;background:${p>=90?'var(--r)':p>=70?'var(--y)':'var(--g)'}"></span></span></div>`;
+  UH=el.innerHTML;
   }catch(e){el.textContent='מונה אחסון: להפעלה הרץ את 03-storage-usage.sql ב-Supabase'}
 }
 function pick(id){
@@ -394,7 +402,7 @@ async function bgSave(){
   }
   S.textContent=`נשמרו ${ok}`+(bad?`, נכשלו ${bad} (מסומנים בכרטיסים)`:'');S.style.color=bad?'':'var(--ok)';
   if(!TL.includes(t))TL.push(t);
-  usage();await bgEx(true);
+  LOADED=0;usage();await bgEx(true);
 }
 function rsTab(m='s'){
   if(!studs.length)return $('t').innerHTML='<p class="m">אין תלמידים עדיין.</p>';
