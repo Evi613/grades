@@ -31,9 +31,9 @@ summary{cursor:pointer;font-weight:700}
 .bgc{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:10px;margin:0}
 .hf{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}.hf label{margin:0}.hf input,.hf select{padding:7px 9px}.f1{flex:1 1 105px}.f3{flex:3 1 210px}
 .ps{display:flex;gap:6px;margin:8px 0}.ps .pkb{flex:1;margin:0;display:block;width:auto;text-align:start;padding:7px 10px;min-width:0}.ps input{width:68px;flex:none;margin:0;padding:7px 4px;text-align:center}
-.cg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:column;column-gap:16px}
-.cr{display:flex;align-items:center;gap:8px;padding:3px 4px;border-bottom:1px solid var(--line);min-width:0}.cr .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cr .si{width:62px;padding:4px 2px;flex:none}.cr .bt{width:150px;display:flex;gap:4px;flex:none}
-@media(max-width:900px){.cg{grid-template-columns:1fr;grid-auto-flow:row;grid-template-rows:none!important}}
+.cg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:column;column-gap:0}
+.cr{display:flex;align-items:center;gap:8px;padding:3px 16px;border-bottom:1px solid var(--line);min-width:0}.cr.c1{border-inline-end:1px solid var(--line)}.cr .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cr .si{width:62px;padding:4px 2px;flex:none}.cr .bt{width:150px;display:flex;gap:4px;flex:none}
+@media(max-width:900px){.cg{grid-template-columns:1fr;grid-auto-flow:row;grid-template-rows:none!important}.cr{padding:3px 4px}.cr.c1{border-inline-end:0}}
 .acts{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
 .bgi{position:relative}
 #v.wide{max-width:1400px}
@@ -405,9 +405,10 @@ function showC(){
   const t=$('ct2').value,c=$('cc').value;
   if(!t)return $('rl').innerHTML='<p class="m">אין עדיין מבחנים לכיתה הזו.</p>';
   const L=studs.filter(s=>s.class_name===c);
-  const rows=L.map(s=>{
+  const half=Math.ceil(L.length/2);
+  const rows=L.map((s,i)=>{
     const r=CR.find(x=>x.student_id===s.id&&x.title===t),mx=r&&r.max_score&&r.max_score!==100?r.max_score:100;
-    return `<div class="cr"><span class="nm" title="${esc(s.full_name)}">${esc(s.full_name)}</span>
+    return `<div class="cr${i<half?' c1':''}"><span class="nm" title="${esc(s.full_name)}">${esc(s.full_name)}</span>
     <input class="si" type="number" min="0" max="100" step="any" dir="ltr" value="${r&&r.score!=null?r.score:''}" style="color:${r?col(r):''}" onchange="saveSc('${s.id}',this)" onkeydown="siKey(event,this)"><span class="m" style="white-space:nowrap">/${mx}</span><span id="ss${s.id}" class="m" style="min-width:3.2em;font-size:.78rem"></span>
     <span class="np bt">${r&&r.file_path?`<button class="g sm" onclick="openF('${esc(r.file_path)}')">צפייה</button>`:''}${r?`<button class="g sm" title="מחיקת המבחן והציון של התלמיד הזה" onclick="delRes('${s.id}')">הסר מבחן</button>`:''}</span></div>`}).join('');
   $('rl').innerHTML=`<div class="card"><div class="row"><b>${esc(t)}</b><span class="m" id="cav"></span></div>
