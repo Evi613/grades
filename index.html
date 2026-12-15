@@ -405,9 +405,9 @@ async function bgSave(){
   if(!TL.includes(t))TL.push(t);
   LOADED=0;usage();await bgEx(true);
 }
-function rsTab(m='s'){
+function rsTab(m='c'){
   if(!studs.length)return $('t').innerHTML='<p class="m">אין תלמידים עדיין.</p>';
-  const tg=`<div class="tabs"><button class="${m==='s'?'':'g'}" onclick="rsTab('s')">לפי תלמיד</button><button class="${m==='c'?'':'g'}" onclick="rsTab('c')">לפי מבחן</button></div>`;
+  const tg=`<div class="tabs"><button class="${m==='c'?'':'g'}" onclick="rsTab('c')">לפי מבחן</button><button class="${m==='s'?'':'g'}" onclick="rsTab('s')">לפי תלמיד</button></div>`;
   if(m==='s'){$('t').innerHTML=tg+`<div class="card">${pick('r')}</div><div id="rl"></div>`;fill('r')}
   else{
     $('t').innerHTML=tg+`<div class="card"><div class="hf"><label class="f1">כיתה<select id="cc" onchange="loadC()">${cls.map(c=>`<option>${esc(c)}</option>`).join('')}</select></label>
@@ -514,22 +514,22 @@ async function bgrTab(){
   const {data,error}=await sb.from('bagrut').select('*');
   if(error)return $('t').innerHTML=`<div class="card"><p class="e">שגיאה: ${esc(error.message)}</p><p class="m">אם זו הפעם הראשונה, הרץ את 04-bagrut.sql ב-Supabase.</p></div>`;
   BD={};(data||[]).forEach(r=>BD[r.student_id]={level:r.level,data:r.data||{}});
-  if(!cls.includes(BC))BC=cls.includes("יא")?"יא":cls[0]||'';
+  if(!BCL().includes(BC))BC=BCL()[0]||'';
   bgrDraw();
 }
+const BCL=()=>['יא','יב'].filter(c=>cls.includes(c));
 function bcell(s,k,f,first){
   return `<td class="${first?'gs':''}"><input data-s="${s.id}" data-k="${k}" data-f="${f}" onchange="bSet(this)" onfocus="this.select()" onkeydown="bKey(event,this)" autocomplete="off"></td>`;
 }
 function bgrDraw(){
   const L=studs.filter(s=>s.class_name===BC);
   const rows=L.map(s=>`<tr><td class="sn">${esc(s.full_name)}</td>
-    <td><select onchange="bLv('${s.id}',this)" data-lv="${s.id}"><option value="">—</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select></td>
-    ${BS.map(k=>bcell(s,k,'m',1)+bcell(s,k,'e')+bcell(s,k,'f')).join('')}${bcell(s,'KL','f',1)}<td class="bc" id="bc-${s.id}"></td></tr>`).join('');
-  $('t').innerHTML=`<div class="card np"><div class="hf"><label class="f1">כיתה<select onchange="BC=this.value;bgrDraw()">${cls.map(c=>`<option ${c===BC?'selected':''}>${esc(c)}</option>`).join('')}</select></label><span class="m" id="bgrs"></span></div>
-  <details style="margin-top:8px"><summary>הדבקה מ-Excel</summary><p class="m">מדביקים שורות מהטבלה הישנה: שם התלמיד, ואז לכל מקצוע (A, C, E, G, COBE) מגן, בחינה, סופי, ובסוף קלסר. השמות מותאמים לרשימת התלמידים באתר (בלי קשר לסדר השם). הרמה מוצעת אוטומטית ויש לבדוק אותה. ציון סופי נשמר ידנית רק אם הוא שונה מהחישוב.</p>
-  <textarea id="bgi" rows="4" dir="ltr"></textarea><div class="e" id="bgie"></div><button onclick="bImp()">ייבא</button></details>
+    <td><select onkeydown="bKey(event,this)" onchange="bLv('${s.id}',this)" data-lv="${s.id}"><option value="">—</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select></td>
+    ${BS.map(k=>bcell(s,k,'m',1)+bcell(s,k,'e')+bcell(s,k,'f')).join('')}${bcell(s,'KL','f',1)}<td class="bc" id="bc-${s.id}"></td><td><button class="g sm" title="מחק את כל הציונים של התלמיד" onclick="bClr('${s.id}')">✕</button></td></tr>`).join('');
+  $('t').innerHTML=`<div class="card np"><div class="hf"><label class="f1">כיתה<select onchange="BC=this.value;bgrDraw()">${['יא','יב'].map(c=>`<option ${c===BC?'selected':''}>${c}</option>`).join('')}</select></label><span class="m" id="bgrs"></span></div>
+
   <p class="m">רמה קובעת אילו מקצועות נספרים (3: A+C, 4: C+E, 5: E+G, ועוד COBE וקלסר). ציון סופי מחושב אוטומטית (30% מגן, 70% בחינה) ואפשר לדרוס אותו בהקלדה, וניקוי התא מחזיר לחישוב. אפשר לכתוב טקסט כמו "לא ניגש" או "חשד". "כרגע" = סכום משוקלל של מה שכבר קיים (קלסר 26%, COBE 20%, כל בחינה 27%).</p></div>
-  <div class="card bgw"><table class="bgt"><thead><tr><th rowspan="2" class="sn">תלמיד</th><th rowspan="2">רמה</th>${BS.map(k=>`<th colspan="3" class="gs">${k}</th>`).join('')}<th rowspan="2" class="gs">קלסר</th><th rowspan="2" class="gs">כרגע</th></tr>
+  <div class="card bgw"><table class="bgt"><thead><tr><th rowspan="2" class="sn">תלמיד</th><th rowspan="2">רמה</th>${BS.map(k=>`<th colspan="3" class="gs">${k}</th>`).join('')}<th rowspan="2" class="gs">קלסר</th><th rowspan="2" class="gs">כרגע</th><th rowspan="2"></th></tr>
   <tr>${BS.map(()=>'<th class="gs">מגן</th><th>בחינה</th><th>סופי</th>').join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
   L.forEach(s=>{const r=BD[s.id];const sel=document.querySelector(`select[data-lv="${s.id}"]`);if(r&&r.level)sel.value=r.level;bupd(s.id)});
 }
@@ -582,44 +582,31 @@ async function bLv(sid,sel){
   bupd(sid);
   await bSave(sid,()=>{rec.level=prev;sel.value=prev||''});
 }
+async function bClr(sid){
+  const rec=BD[sid];if(!rec||!Object.keys(rec.data).length)return;
+  const s=studs.find(x=>x.id===sid);
+  if(!confirm('למחוק את כל ציוני הבגרות של '+s.full_name+'? (הרמה נשארת)'))return;
+  const old=JSON.stringify(rec.data);rec.data={};bupd(sid);
+  await bSave(sid,()=>{rec.data=JSON.parse(old)});
+}
 function bKey(e,i){
-  if(e.key!=='Enter')return;
+  const k=e.key;
+  if(k==='Delete'&&i.tagName==='INPUT'){e.preventDefault();i.value='';bSet(i);return}
+  const dir={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,1],ArrowRight:[0,-1],Enter:[1,0]}[k];
+  if(!dir)return;
+  if(i.tagName==='SELECT'&&(k==='ArrowUp'||k==='ArrowDown'))return;
   e.preventDefault();
-  const td=i.closest('td'),tr=td.parentElement,idx=[...tr.children].indexOf(td);
-  const nx=tr.nextElementSibling;
-  if(nx){const n=nx.children[idx].querySelector('input');n&&n.focus()}
+  const rtl=getComputedStyle(i.closest('table')).direction==='rtl';
+  let dc=dir[1];if(!rtl&&(k==='ArrowLeft'||k==='ArrowRight'))dc=-dc;
+  const td=i.closest('td'),tr=td.parentElement;
+  let c=[...tr.children].indexOf(td),r=tr;
+  for(let n=0;n<40;n++){
+    if(dir[0]){r=dir[0]>0?r.nextElementSibling:r.previousElementSibling;if(!r)return}
+    else{c+=dc;if(c<0||c>=r.children.length)return}
+    const t=r.children[c].querySelector('input,select');
+    if(t){t.focus();return}
+  }
 }
-async function bImp(){
-  const E=$('bgie'),nm=x=>String(x).replace(/["']/g,'').split(/\s+/).filter(Boolean).sort().join(' ');
-  const pool=studs.filter(s=>s.class_name===BC),map={};
-  pool.forEach(s=>map[nm(s.full_name)]=s);
-  const out=[],miss=[];
-  $('bgi').value.split(/\r?\n/).forEach(line=>{
-    const c=line.split('\t');if(c.length<2)return;
-    const name=c[0].trim();if(!name||!/\d/.test(c.slice(1).join('')))return;
-    const s=map[nm(name)];if(!s){miss.push(name);return}
-    const d={};
-    [...BS,'KL'].forEach((k,j)=>{
-      if(k==='KL'){const f=bPar(c[16]);if(f!=null)d.KL={f};return}
-      const m=bPar(c[1+j*3]),e=bPar(c[2+j*3]),f=bPar(c[3+j*3]);
-      const x={};if(m!=null)x.m=m;if(e!=null)x.e=e;
-      const auto=isN(m)&&isN(e)?Math.round(.3*m+.7*e):null;
-      if(f!=null&&f!==auto)x.f=f;
-      if(Object.keys(x).length)d[k]=x;
-    });
-    const level=d.G?5:d.E?4:(d.A||d.C)?3:null;
-    out.push({student_id:s.id,level,data:d,updated_at:new Date().toISOString()});
-  });
-  if(!out.length)return E.textContent='לא נמצאו תלמידים תואמים'+(miss.length?'. לא נמצאו: '+miss.join(', '):'');
-  if(!confirm(`לייבא נתונים של ${out.length} תלמידים? נתונים קיימים שלהם יוחלפו.`))return;
-  E.textContent='מייבא...';
-  const {error}=await sb.from('bagrut').upsert(out);
-  if(error)return E.textContent='שגיאה: '+error.message;
-  out.forEach(r=>BD[r.student_id]={level:r.level,data:r.data});
-  bgrDraw();
-  $('bgrs').textContent=`יובאו ${out.length} תלמידים`+(miss.length?`. לא נמצאו: ${miss.join(', ')}`:'');
-}
-
 function tg(i,o){o?OPEN.add(cls[i]):OPEN.delete(cls[i])}
 function printAll(){document.querySelectorAll('#t details').forEach(d=>d.open=true);print()}
 function stTab(){
@@ -633,9 +620,6 @@ function stTab(){
   <label>כיתה<select id="ic" onchange="impPrev()">${clsOpts("יא")}</select></label>
   <label>שמות התלמידים<textarea id="inm" rows="6" oninput="impPrev()" placeholder="כהן יוסי&#10;לוי דנה"></textarea></label>
   <div class="m" id="ipv"></div><div class="e" id="ier"></div><button onclick="impN()">צור חשבונות</button></details>
-  <details class="card np"><summary>ייבוא מתקדם (CSV)</summary><p class="m">אפשר להדביק ישירות מ-Excel: שלוש עמודות — מספר, שם מלא, כיתה (שורות כותרת מדולגות). או CSV: username,full_name,class_name</p>
-  <input id="cf" type="file" accept=".csv,text/csv"><label>או הדבק כאן<textarea id="ct" rows="4" dir="ltr"></textarea></label>
-  <div class="e" id="er"></div><button onclick="imp()">ייבא</button></details>
   <details class="card np"><summary>שינוי שם כיתה</summary><p class="m">מעביר את כל תלמידי הכיתה לכיתה אחרת, ושמות המשתמש מתעדכנים לתחילית של הכיתה החדשה (ט 09, י 10, יא 11, יב 12), בלי לשנות את המספר. הסיסמאות נשארות. למשל: יא ← יב הופך 11-01 ל-12-01. לפני העברת כיתה צעירה לכיתה שכבר קיימת, יש להעביר קודם את הוותיקה.</p>
   <div class="two"><label>מכיתה<select id="rc">${cls.map(c=>`<option>${esc(c)}</option>`).join('')}</select></label><label>לכיתה<select id="rn">${clsOpts("יב")}</select></label></div>
   <button onclick="renC()">שנה</button></details>
@@ -687,18 +671,6 @@ async function backup(){
     setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     B.textContent=`הושלם: ${rows.length} ציונים, ${files.length-fail} קבצים`+(fail?` (${fail} קבצים לא ירדו)`:'');
   }catch(e){B.textContent='שגיאה: '+(e.message||e)}
-}
-async function imp(){
-  const E=$('er');
-  const rows=$('ct').value.replace(/^\uFEFF/,'').split(/\r?\n/).map(l=>l.split(/\t|,/).map(x=>x.trim().replace(/^"|"$/g,'')))
-    .filter(r=>r.length>=3&&/^[a-z0-9-]{2,20}$/i.test(r[0])&&r[1]&&r[2]&&r[0]!=='username').map(([username,full_name,class_name])=>({username,full_name,class_name}));
-  if(!rows.length)return E.textContent='לא נמצאו שורות תקינות';
-  E.textContent='מייבא...';
-  const r=await call({action:'create_students',students:rows});
-  if(r.err)return E.textContent='שגיאה: '+r.err;
-  const s=r.data.skipped;
-  alert(`נוצרו ${r.data.created.length} חשבונות. דולגו ${s.length}.`+(s.length?'\n'+s.map(x=>x.username+': '+x.reason).join('\n'):''));
-  adminView('st');
 }
 async function rst(id){
   const s=studs.find(x=>x.id===id);
