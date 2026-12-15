@@ -150,9 +150,20 @@ async function adminView(t='bg'){
   studs=data||[];cls=[...new Set(studs.map(s=>s.class_name))];
   const {data:rr}=await sb.from('results').select('title');
   TL=[...new Set((rr||[]).map(r=>r.title))];
-  V(hdr('מערכת ציונים')+`<h1>ניהול ציונים ומבחנים</h1><p class="m">${studs.length} תלמידים · ${cls.length} כיתות</p><div class="tabs">${tabs.map(([k,n])=>`<button class="${k===t?'':'g'}" onclick="adminView('${k}')">${n}</button>`).join('')}</div><div id="t"></div>`);
+  V(hdr('מערכת ציונים')+`<h1>ניהול ציונים ומבחנים</h1><p class="m">${studs.length} תלמידים · ${cls.length} כיתות</p><div id="usg" class="m"></div><div class="tabs">${tabs.map(([k,n])=>`<button class="${k===t?'':'g'}" onclick="adminView('${k}')">${n}</button>`).join('')}</div><div id="t"></div>`);
   $('v').classList.add('wide');
   ({bg:bgTab,rs:rsTab,st:stTab})[t]();
+  usage();
+}
+async function usage(){
+  const el=$('usg');if(!el)return;
+  try{
+    const {data,error}=await sb.rpc('storage_usage');
+    if(error||!data||!data[0])throw 0;
+    const b=Number(data[0].bytes),n=Number(data[0].files),L=1073741824,p=Math.min(100,b/L*100);
+    const mb=b/1048576;
+    el.innerHTML=`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span>אחסון: <b>${mb<1000?mb.toFixed(1)+' MB':(mb/1024).toFixed(2)+' GB'}</b> מתוך 1GB (${p.toFixed(1)}%) · ${n} קבצים</span><span style="flex:1;min-width:120px;max-width:260px;height:8px;border-radius:4px;background:var(--line);overflow:hidden"><span style="display:block;height:100%;width:${p}%;background:${p>=90?'var(--r)':p>=70?'var(--y)':'var(--g)'}"></span></span></div>`;
+  }catch(e){el.textContent='מונה אחסון: להפעלה הרץ את 03-storage-usage.sql ב-Supabase'}
 }
 function pick(id){
   return `<label>כיתה<select id="${id}c" onchange="fill('${id}')">${cls.map(c=>`<option>${esc(c)}</option>`).join('')}</select></label>
@@ -383,7 +394,7 @@ async function bgSave(){
   }
   S.textContent=`נשמרו ${ok}`+(bad?`, נכשלו ${bad} (מסומנים בכרטיסים)`:'');S.style.color=bad?'':'var(--ok)';
   if(!TL.includes(t))TL.push(t);
-  await bgEx(true);
+  usage();await bgEx(true);
 }
 function rsTab(m='s'){
   if(!studs.length)return $('t').innerHTML='<p class="m">אין תלמידים עדיין.</p>';
@@ -478,7 +489,8 @@ function stTab(){
     return `<details class="card" ${OPEN.has(c)?'open':''} ontoggle="tg(${i},this.open)"><summary>${esc(c)} (${L.length})</summary>
     <div class="sg">${[L.slice(0,Math.ceil(L.length/2)),L.slice(Math.ceil(L.length/2))].map(P=>`<table><tr><th>שם משתמש</th><th>שם</th><th>מצב</th><th class="np"></th></tr>
     ${P.map(s=>`<tr><td><bdi dir="ltr">${esc(s.username)}</bdi></td><td>${esc(s.full_name)}</td><td>${s.must_change?'ממתין':'פעיל'}</td><td class="np"><button class="g" onclick="rst('${s.id}')">איפוס</button> <button class="g" onclick="renS('${s.id}')">עריכה</button> <button class="g" onclick="delS('${s.id}')">מחיקה</button></td></tr>`).join('')}</table>`).join('')}</div></details>`}).join('');
-  $('t').innerHTML=`<details class="card np"><summary>ייבוא תלמידים</summary><p class="m">אפשר להדביק ישירות מ-Excel: שלוש עמודות — מספר, שם מלא, כיתה (שורות כותרת מדולגות). או CSV: username,full_name,class_name</p>
+  $('t').innerHTML=`<div class="card np"><b>גיבוי למחשב</b><p class="m">מוריד קובץ ZIP עם כל הציונים (Excel), רשימת התלמידים וכל קובצי ה-PDF. ללא סיסמאות. שמור רק במחשב אישי.</p><button onclick="backup()">הורד גיבוי</button> <span id="bk" class="m"></span></div>
+  <details class="card np"><summary>ייבוא תלמידים</summary><p class="m">אפשר להדביק ישירות מ-Excel: שלוש עמודות — מספר, שם מלא, כיתה (שורות כותרת מדולגות). או CSV: username,full_name,class_name</p>
   <input id="cf" type="file" accept=".csv,text/csv"><label>או הדבק כאן<textarea id="ct" rows="4" dir="ltr"></textarea></label>
   <div class="e" id="er"></div><button onclick="imp()">ייבא</button></details>
   <details class="card np"><summary>שינוי שם כיתה</summary><p class="m">משנה את שם הכיתה לכל התלמידים בה (למשל בתחילת שנה חדשה). שמות המשתמש לא משתנים, אלא אם ממלאים תחילית (למשל 11 ← 12: מ-11-01 ל-12-01. לשמות בלי תחילית כמו 01: משאירים את הנוכחית ריקה וממלאים רק חדשה, 11, ואז 01 הופך ל-11-01). הסיסמאות נשארות.</p>
@@ -490,6 +502,43 @@ function stTab(){
   <label>שם מלא<input id="an"></label><div class="e" id="er2"></div><button onclick="addS()">הוסף</button></details>
   <div class="row np" style="margin:14px 0 4px"><b>תלמידים (${studs.length})</b><button class="g" onclick="printAll()">הדפסה</button></div>${grp}`;
   $('cf').onchange=async e=>{$('ct').value=await e.target.files[0].text()};
+}
+const csvq=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+const csvf=(h,rows)=>'\uFEFF'+[h,...rows].map(r=>r.map(csvq).join(',')).join('\r\n');
+const fnm=x=>String(x).replace(/[\\/:*?"<>|]/g,'_').trim()||'_';
+async function backup(){
+  const B=$('bk');B.textContent='טוען...';
+  try{
+    await loadS('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js');
+    const {data:R,error}=await sb.from('results').select('*').order('created_at');
+    if(error)throw error;
+    const M=Object.fromEntries(studs.map(s=>[s.id,s]));
+    const Z=new JSZip(),used=new Set(),rows=[];let i=0,fail=0;const files=R.filter(r=>r.file_path);
+    for(const r of R){
+      const s=M[r.student_id];if(!s)continue;
+      let path='';
+      if(r.file_path){
+        i++;B.textContent=`מוריד קבצים ${i}/${files.length}...`;
+        const {data:b,error:e}=await sb.storage.from('exams').download(r.file_path);
+        if(e||!b){fail++;}
+        else{
+          const base=`${fnm(s.class_name)}/${fnm(s.username+' '+s.full_name)}/${fnm(r.title)}`;
+          let p=base+'.pdf',k=2;while(used.has(p))p=`${base} (${k++}).pdf`;
+          used.add(p);Z.file(p,b);path=p;
+        }
+      }
+      rows.push([s.class_name,s.username,s.full_name,r.kind==='quiz'?'בוחן':'מבחן',r.title,r.score,r.max_score||100,String(r.created_at).slice(0,10),path]);
+    }
+    Z.file('grades.csv',csvf(['כיתה','שם משתמש','שם','סוג','מבחן','ציון','מתוך','תאריך','קובץ'],rows));
+    Z.file('students.csv',csvf(['username','full_name','class_name'],studs.map(s=>[s.username,s.full_name,s.class_name])));
+    B.textContent='אורז קובץ...';
+    const blob=await Z.generateAsync({type:'blob',compression:'STORE'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+    a.download='grades-backup-'+new Date().toISOString().slice(0,10)+'.zip';
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    B.textContent=`הושלם: ${rows.length} ציונים, ${files.length-fail} קבצים`+(fail?` (${fail} קבצים לא ירדו)`:'');
+  }catch(e){B.textContent='שגיאה: '+(e.message||e)}
 }
 async function imp(){
   const E=$('er');
