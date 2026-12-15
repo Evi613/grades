@@ -476,8 +476,8 @@ function stTab(){
     const L=studs.filter(s=>s.class_name===c);
     return `<details class="card" ${OPEN.has(c)?'open':''} ontoggle="tg(${i},this.open)"><summary>${esc(c)} (${L.length})</summary>
     <table><tr><th>שם משתמש</th><th>שם</th><th>מצב</th><th class="np"></th></tr>
-    ${L.map(s=>`<tr><td dir="ltr">${esc(s.username)}</td><td>${esc(s.full_name)}</td><td>${s.must_change?'ממתין':'פעיל'}</td><td class="np"><button class="g" onclick="rst('${s.id}')">איפוס</button> <button class="g" onclick="renS('${s.id}')">עריכה</button> <button class="g" onclick="delS('${s.id}')">מחיקה</button></td></tr>`).join('')}</table></details>`}).join('');
-  $('t').innerHTML=`<details class="card np"><summary>ייבוא תלמידים</summary><p class="m">קובץ CSV בפורמט: username,full_name,class_name</p>
+    ${L.map(s=>`<tr><td><bdi dir="ltr">${esc(s.username)}</bdi></td><td>${esc(s.full_name)}</td><td>${s.must_change?'ממתין':'פעיל'}</td><td class="np"><button class="g" onclick="rst('${s.id}')">איפוס</button> <button class="g" onclick="renS('${s.id}')">עריכה</button> <button class="g" onclick="delS('${s.id}')">מחיקה</button></td></tr>`).join('')}</table></details>`}).join('');
+  $('t').innerHTML=`<details class="card np"><summary>ייבוא תלמידים</summary><p class="m">אפשר להדביק ישירות מ-Excel: שלוש עמודות — מספר, שם מלא, כיתה (שורות כותרת מדולגות). או CSV: username,full_name,class_name</p>
   <input id="cf" type="file" accept=".csv,text/csv"><label>או הדבק כאן<textarea id="ct" rows="4" dir="ltr"></textarea></label>
   <div class="e" id="er"></div><button onclick="imp()">ייבא</button></details>
   <details class="card np"><summary>שינוי שם כיתה</summary><p class="m">משנה את שם הכיתה לכל התלמידים בה (למשל בתחילת שנה חדשה). שמות המשתמש לא משתנים.</p>
@@ -491,8 +491,8 @@ function stTab(){
 }
 async function imp(){
   const E=$('er');
-  const rows=$('ct').value.replace(/^\uFEFF/,'').split(/\r?\n/).map(l=>l.split(',').map(x=>x.trim()))
-    .filter(r=>r.length>=3&&r[0]&&r[0]!=='username').map(([username,full_name,class_name])=>({username,full_name,class_name}));
+  const rows=$('ct').value.replace(/^\uFEFF/,'').split(/\r?\n/).map(l=>l.split(/\t|,/).map(x=>x.trim().replace(/^"|"$/g,'')))
+    .filter(r=>r.length>=3&&/^[a-z0-9-]{2,20}$/i.test(r[0])&&r[1]&&r[2]&&r[0]!=='username').map(([username,full_name,class_name])=>({username,full_name,class_name}));
   if(!rows.length)return E.textContent='לא נמצאו שורות תקינות';
   E.textContent='מייבא...';
   const r=await call({action:'create_students',students:rows});
