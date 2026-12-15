@@ -53,6 +53,7 @@ summary{cursor:pointer;font-weight:700}
 .drop{border:2px dashed var(--line);border-radius:8px;padding:12px;text-align:center;color:var(--mut);font-size:.88rem;margin:8px 0;cursor:pointer;word-break:break-all}.drop:hover{border-color:var(--acc)}
 table{width:100%;border-collapse:collapse;font-size:.92rem}
 th,td{text-align:start;padding:7px 6px;border-bottom:1px solid var(--line)}
+.bgw{overflow:auto;padding:8px}.bgt{width:auto;min-width:100%;font-size:.85rem}.bgt th,.bgt td{padding:2px 1px;text-align:center;white-space:nowrap}.bgt th.gs,.bgt td.gs{border-inline-start:2px solid var(--line)}.bgt .sn{text-align:start;position:sticky;inset-inline-start:0;background:var(--card);z-index:1;padding:2px 8px;min-width:120px}.bgt input{width:54px;margin:0;padding:4px 2px;text-align:center;font-weight:700;font-size:.85rem}.bgt input.tx{font-size:.68rem}.bgt input.au{font-weight:500;font-style:italic}.bgt input.ov{text-decoration:underline dotted}.bgt select{width:54px;margin:0;padding:4px 2px}.bgt td.off{opacity:.3}.bgt .bc{min-width:56px}
 @media print{.np,.top,.tabs{display:none!important}body{background:#fff;color:#000}.card{border:0}}
 </style>
 </head>
@@ -146,7 +147,7 @@ async function openF(path){
 }
 
 /* ---------- admin ---------- */
-const tabs=[['bg','Upload Tests'],['rs','ציונים'],['st','תלמידים']];
+const tabs=[['bg','Upload Tests'],['rs','ציונים'],['bgr','בגרויות'],['st','תלמידים']];
 let LOADED=0,LASTU=0;
 async function adminView(t='bg',cached=false){
   if(!(cached&&LOADED)){
@@ -156,7 +157,7 @@ async function adminView(t='bg',cached=false){
   }
   V(hdr('מערכת ציונים')+`<h1>ניהול ציונים ומבחנים</h1><p class="m">${studs.length} תלמידים · ${cls.length} כיתות</p><div id="usg" class="m"></div><div class="tabs">${tabs.map(([k,n])=>`<button class="${k===t?'':'g'}" onclick="adminView('${k}',true)">${n}</button>`).join('')}</div><div id="t"></div>`);
   $('v').classList.add('wide');
-  ({bg:bgTab,rs:rsTab,st:stTab})[t]();
+  ({bg:bgTab,rs:rsTab,st:stTab,bgr:bgrTab})[t]();
   if(!cached||Date.now()-LASTU>60000)usage();else usage(true);
 }
 let UH='';
@@ -489,6 +490,136 @@ async function del(id,p){
   await sb.from('results').delete().eq('id',id);
   loadR();
 }
+/* ---------- bagrut tab (admin only) ---------- */
+const BS=['A','C','E','G','COBE'];
+const LV={3:['A','C','COBE','KL'],4:['C','E','COBE','KL'],5:['E','G','COBE','KL']};
+const WT={A:.27,C:.27,E:.27,G:.27,COBE:.20,KL:.26};
+let BD={},BC='';
+const isN=v=>typeof v==='number';
+const bcol=v=>isN(v)?(v>=80?'var(--g)':v>=60?'var(--y)':'var(--r)'):(v?'#6db3ff':'');
+function bfin(d,k){
+  const x=d[k]||{};
+  if(isN(x.f))return x.f;
+  if(k!=='KL'&&isN(x.m)&&isN(x.e))return Math.round(.3*x.m+.7*x.e);
+  return null;
+}
+function bcur(rec){
+  const L=LV[rec.level];if(!L)return null;
+  let sum=0,n=0;
+  for(const k of L){const f=bfin(rec.data,k);if(f!=null){sum+=WT[k]*f;n++}}
+  return {v:Math.round(sum),n,all:n===L.length,of:L.length};
+}
+async function bgrTab(){
+  $('t').innerHTML='<p class="m">טוען...</p>';
+  const {data,error}=await sb.from('bagrut').select('*');
+  if(error)return $('t').innerHTML=`<div class="card"><p class="e">שגיאה: ${esc(error.message)}</p><p class="m">אם זו הפעם הראשונה, הרץ את 04-bagrut.sql ב-Supabase.</p></div>`;
+  BD={};(data||[]).forEach(r=>BD[r.student_id]={level:r.level,data:r.data||{}});
+  if(!cls.includes(BC))BC=cls.includes("יא'")?"יא'":cls[0]||'';
+  bgrDraw();
+}
+function bcell(s,k,f,first){
+  return `<td class="${first?'gs':''}"><input data-s="${s.id}" data-k="${k}" data-f="${f}" onchange="bSet(this)" onfocus="this.select()" onkeydown="bKey(event,this)" autocomplete="off"></td>`;
+}
+function bgrDraw(){
+  const L=studs.filter(s=>s.class_name===BC);
+  const rows=L.map(s=>`<tr><td class="sn">${esc(s.full_name)}</td>
+    <td><select onchange="bLv('${s.id}',this)" data-lv="${s.id}"><option value="">—</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select></td>
+    ${BS.map(k=>bcell(s,k,'m',1)+bcell(s,k,'e')+bcell(s,k,'f')).join('')}${bcell(s,'KL','f',1)}<td class="bc" id="bc-${s.id}"></td></tr>`).join('');
+  $('t').innerHTML=`<div class="card np"><div class="hf"><label class="f1">כיתה<select onchange="BC=this.value;bgrDraw()">${cls.map(c=>`<option ${c===BC?'selected':''}>${esc(c)}</option>`).join('')}</select></label><span class="m" id="bgrs"></span></div>
+  <details style="margin-top:8px"><summary>הדבקה מ-Excel</summary><p class="m">מדביקים שורות מהטבלה הישנה: שם התלמיד, ואז לכל מקצוע (A, C, E, G, COBE) מגן, בחינה, סופי, ובסוף קלסר. השמות מותאמים לרשימת התלמידים באתר (בלי קשר לסדר השם). הרמה מוצעת אוטומטית ויש לבדוק אותה. ציון סופי נשמר ידנית רק אם הוא שונה מהחישוב.</p>
+  <textarea id="bgi" rows="4" dir="ltr"></textarea><div class="e" id="bgie"></div><button onclick="bImp()">ייבא</button></details>
+  <p class="m">רמה קובעת אילו מקצועות נספרים (3: A+C, 4: C+E, 5: E+G, ועוד COBE וקלסר). ציון סופי מחושב אוטומטית (30% מגן, 70% בחינה) ואפשר לדרוס אותו בהקלדה, וניקוי התא מחזיר לחישוב. אפשר לכתוב טקסט כמו "לא ניגש" או "חשד". "כרגע" = סכום משוקלל של מה שכבר קיים (קלסר 26%, COBE 20%, כל בחינה 27%).</p></div>
+  <div class="card bgw"><table class="bgt"><thead><tr><th rowspan="2" class="sn">תלמיד</th><th rowspan="2">רמה</th>${BS.map(k=>`<th colspan="3" class="gs">${k}</th>`).join('')}<th rowspan="2" class="gs">קלסר</th><th rowspan="2" class="gs">כרגע</th></tr>
+  <tr>${BS.map(()=>'<th class="gs">מגן</th><th>בחינה</th><th>סופי</th>').join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  L.forEach(s=>{const r=BD[s.id];const sel=document.querySelector(`select[data-lv="${s.id}"]`);if(r&&r.level)sel.value=r.level;bupd(s.id)});
+}
+function bupd(sid){
+  const rec=BD[sid]||{level:null,data:{}};
+  document.querySelectorAll(`input[data-s="${sid}"]`).forEach(i=>{
+    const k=i.dataset.k,f=i.dataset.f,x=rec.data[k]||{};
+    let v=x[f];const own=f==='f'&&k!=='KL';
+    if(own&&v==null)v=bfin(rec.data,k);
+    i.value=v==null?'':v;i.title=v==null?'':String(v);
+    i.style.color=bcol(v);
+    i.classList.toggle('ov',own&&x.f!=null&&isN(x.m)&&isN(x.e));
+    i.classList.toggle('au',own&&x.f==null&&v!=null);
+    i.classList.toggle('tx',typeof v==='string');
+    i.closest('td').classList.toggle('off',!!rec.level&&!LV[rec.level].includes(k));
+  });
+  const c=$('bc-'+sid);if(!c)return;
+  const q=bcur(rec);
+  if(!q)c.innerHTML='<span class="m" title="בחר רמה">—</span>';
+  else if(!q.n)c.innerHTML='';
+  else c.innerHTML=`<span style="color:${bcol(q.v)};font-weight:800;${q.all?'':'opacity:.65'}" title="${q.n}/${q.of} רכיבים">${q.v}${q.all?' ✓':''}</span>`;
+}
+function bPar(raw){
+  raw=String(raw??'').trim();
+  if(raw===''||raw[0]==='#')return null;
+  if(/^\d+(\.\d+)?$/.test(raw))return Math.round(Number(raw));
+  return raw.slice(0,20);
+}
+async function bSave(sid,undo){
+  const rec=BD[sid],st=$('bgrs');st.textContent='שומר...';
+  const {error}=await sb.from('bagrut').upsert({student_id:sid,level:rec.level,data:rec.data,updated_at:new Date().toISOString()});
+  if(error){undo&&undo();bupd(sid);st.textContent='שגיאה בשמירה: '+error.message;return}
+  st.textContent='נשמר ✓';
+}
+async function bSet(i){
+  const sid=i.dataset.s,k=i.dataset.k,f=i.dataset.f;
+  const rec=BD[sid]||(BD[sid]={level:null,data:{}});
+  const v=bPar(i.value);
+  if(isN(v)&&v>100){$('bgrs').textContent='ציון חייב להיות 0-100';return bupd(sid)}
+  const old=JSON.stringify(rec.data);
+  const x=rec.data[k]||(rec.data[k]={});
+  if(v==null)delete x[f];else x[f]=v;
+  if(!Object.keys(x).length)delete rec.data[k];
+  bupd(sid);
+  await bSave(sid,()=>{rec.data=JSON.parse(old)});
+}
+async function bLv(sid,sel){
+  const rec=BD[sid]||(BD[sid]={level:null,data:{}});
+  const prev=rec.level;rec.level=sel.value?Number(sel.value):null;
+  bupd(sid);
+  await bSave(sid,()=>{rec.level=prev;sel.value=prev||''});
+}
+function bKey(e,i){
+  if(e.key!=='Enter')return;
+  e.preventDefault();
+  const td=i.closest('td'),tr=td.parentElement,idx=[...tr.children].indexOf(td);
+  const nx=tr.nextElementSibling;
+  if(nx){const n=nx.children[idx].querySelector('input');n&&n.focus()}
+}
+async function bImp(){
+  const E=$('bgie'),nm=x=>String(x).replace(/["']/g,'').split(/\s+/).filter(Boolean).sort().join(' ');
+  const pool=studs.filter(s=>s.class_name===BC),map={};
+  pool.forEach(s=>map[nm(s.full_name)]=s);
+  const out=[],miss=[];
+  $('bgi').value.split(/\r?\n/).forEach(line=>{
+    const c=line.split('\t');if(c.length<2)return;
+    const name=c[0].trim();if(!name||!/\d/.test(c.slice(1).join('')))return;
+    const s=map[nm(name)];if(!s){miss.push(name);return}
+    const d={};
+    [...BS,'KL'].forEach((k,j)=>{
+      if(k==='KL'){const f=bPar(c[16]);if(f!=null)d.KL={f};return}
+      const m=bPar(c[1+j*3]),e=bPar(c[2+j*3]),f=bPar(c[3+j*3]);
+      const x={};if(m!=null)x.m=m;if(e!=null)x.e=e;
+      const auto=isN(m)&&isN(e)?Math.round(.3*m+.7*e):null;
+      if(f!=null&&f!==auto)x.f=f;
+      if(Object.keys(x).length)d[k]=x;
+    });
+    const level=d.G?5:d.E?4:(d.A||d.C)?3:null;
+    out.push({student_id:s.id,level,data:d,updated_at:new Date().toISOString()});
+  });
+  if(!out.length)return E.textContent='לא נמצאו תלמידים תואמים'+(miss.length?'. לא נמצאו: '+miss.join(', '):'');
+  if(!confirm(`לייבא נתונים של ${out.length} תלמידים? נתונים קיימים שלהם יוחלפו.`))return;
+  E.textContent='מייבא...';
+  const {error}=await sb.from('bagrut').upsert(out);
+  if(error)return E.textContent='שגיאה: '+error.message;
+  out.forEach(r=>BD[r.student_id]={level:r.level,data:r.data});
+  bgrDraw();
+  $('bgrs').textContent=`יובאו ${out.length} תלמידים`+(miss.length?`. לא נמצאו: ${miss.join(', ')}`:'');
+}
+
 function tg(i,o){o?OPEN.add(cls[i]):OPEN.delete(cls[i])}
 function printAll(){document.querySelectorAll('#t details').forEach(d=>d.open=true);print()}
 function stTab(){
@@ -537,6 +668,12 @@ async function backup(){
       }
       rows.push([s.class_name,s.username,s.full_name,r.kind==='quiz'?'בוחן':'מבחן',r.title,r.score,r.max_score||100,String(r.created_at).slice(0,10),path]);
     }
+    const {data:BR}=await sb.from('bagrut').select('*');
+    const bh=['כיתה','שם משתמש','שם','רמה'];BS.forEach(k=>bh.push(k+' מגן',k+' בחינה',k+' סופי'));bh.push('קלסר','כרגע');
+    const brow=(BR||[]).map(r=>{const s=M[r.student_id];if(!s)return null;const d=r.data||{},o=[s.class_name,s.username,s.full_name,r.level??''];
+      BS.forEach(k=>{const x=d[k]||{};o.push(x.m??'',x.e??'',bfin(d,k)??x.f??'')});
+      const q=bcur({level:r.level,data:d});o.push((d.KL&&d.KL.f)??'',q&&q.n?q.v:'');return o}).filter(Boolean);
+    Z.file('bagrut.csv',csvf(bh,brow));
     Z.file('grades.csv',csvf(['כיתה','שם משתמש','שם','סוג','מבחן','ציון','מתוך','תאריך','קובץ'],rows));
     Z.file('students.csv',csvf(['username','full_name','class_name'],studs.map(s=>[s.username,s.full_name,s.class_name])));
     B.textContent='אורז קובץ...';
