@@ -248,7 +248,7 @@ function bgReset(){
   bgDraw();
 }
 const bgSegs=()=>{const a=[...BG.starts].sort((x,y)=>x-y);return a.map((s,k)=>({s,k,e:(a[k+1]??BG.n)-1}))};
-const eff=(g,list)=>BG.man[g.s]!==undefined?BG.man[g.s]:(list[g.k]?list[g.k].id:'-');
+const eff=(g,list)=>BG.man[g.s]!==undefined?BG.man[g.s]:'-';
 function bgSplit(i){BG.starts.add(i);bgDraw()}
 function bgMerge(s){BG.starts.delete(s);delete BG.man[s];bgDraw()}
 function bgMan(s,v){BG.man[s]=v;bgDraw()}
@@ -264,7 +264,7 @@ function bgSum(){
   const nosc=segs.filter((g,i)=>ids[i]!=='-'&&!EX.has(ids[i])&&!BG.done[g.s]&&(BG.sc[g.s]===undefined||BG.sc[g.s]==='')).length;
   L.push(dup.length?['שובצו יותר מפעם אחת: '+dup.join(', '),'var(--bad)']:['אין תלמידים ששובצו פעמיים','var(--ok)']);
   L.push(un.length?[`לא שובצו: ${un.length} תלמידים (${short(un)})`,'var(--y)']:['כל התלמידים שובצו','var(--ok)']);
-  if(nosc)L.push([`${nosc} מבחנים בלי ציון`,'var(--y)']);
+  if(nosc)L.push([nosc===1?'מבחן אחד בלי ציון':`${nosc} מבחנים בלי ציון`,'var(--y)']);
   E.innerHTML=L.map(([t,c])=>`<div style="color:${c};font-size:.9rem">${esc(t)}</div>`).join('');
 }
 const closePk=()=>document.querySelectorAll('.pk').forEach(x=>x.remove());
@@ -273,7 +273,7 @@ function bgPick(s,btn){
   const list=cb(),segs=bgSegs(),g=segs.find(x=>x.s===s),cur=eff(g,list);
   const used=new Set(segs.filter(x=>x.s!==s).map(x=>eff(x,list)));
   const o=document.createElement('div');o.className='pk';
-  o.innerHTML=`<button class="g sm ${cur==='-'?'cur':''}" onclick="pkSel(${s},'-')">— דלג —</button>`+
+  o.innerHTML=`<button class="g sm" onclick="pkSel(${s},'-')">— ללא שיוך —</button>`+
     list.map(st=>`<button class="g sm ${st.id===cur?'cur':used.has(st.id)||EX.has(st.id)?'used':''}" title="${used.has(st.id)?'כבר משובץ למבחן אחר':EX.has(st.id)?'כבר קיים מבחן בשם הזה':''}" onclick="pkSel(${s},'${st.id}')">${esc(st.full_name)}</button>`).join('');
   document.body.appendChild(o);
   const r=btn.getBoundingClientRect(),W=document.documentElement.clientWidth,w=o.offsetWidth;
@@ -311,7 +311,7 @@ function bgDraw(){
     const th=[];
     for(let i=g.s+1;i<=g.e;i++)th.push(`<span class="tw"><img class="tn ${BG.del.has(i)?'dl':''}" data-k="t" data-i="${i}" alt="דף ${i+1}" title="דף ${i+1}: לחץ כדי להתחיל כאן מבחן חדש" onclick="bgSplit(${i})"><b class="x" title="מחק דף" onclick="bgDel(${i})">✕</b></span>`);
     const acts=g.s>0?`<div class="acts"><button class="g sm" title="הדף הראשון של המבחן הזה שייך לתלמיד הקודם" onclick="bgShift(${g.s},1)">↑ הראשון לקודם</button><button class="g sm" title="הדף האחרון של הקודם שייך לתלמיד הזה" onclick="bgShift(${g.s},-1)">↓ דף מהקודם לכאן</button><button class="g sm" onclick="bgMerge(${g.s})">מזג עם הקודם</button></div>`:'';
-    const nm=sid==='-'?'— דלג —':esc((list.find(x=>x.id===sid)||{}).full_name||'—');
+    const nm=sid==='-'?'<span style="color:var(--mut);font-weight:500">בחר תלמיד</span>':esc((list.find(x=>x.id===sid)||{}).full_name||'—');
     return `<div class="card bgc"><div class="bgi"><img class="${BG.del.has(g.s)?'dl':''}" data-k="b" data-i="${g.s}" alt="דף ראשון" style="cursor:zoom-in" title="לחץ להגדלה" onclick="bgZoom(${g.s})"><b class="x xb" title="${BG.del.has(g.s)?'שחזר דף':'מחק דף זה'}" onclick="bgDel(${g.s})">${BG.del.has(g.s)?'↺':'✕'}</b></div><div>
     <div><b>מבחן ${g.k+1}</b> · <span style="${np!==per?'color:var(--y)':''}">${np} דפים</span></div>
     <div class="ps"><button type="button" class="g pkb" onclick="bgPick(${g.s},this)">${nm}${EX.has(sid)?' (קיים)':''} ▾</button>
@@ -347,7 +347,7 @@ async function bgSave(){
   const list=cb(),segs=bgSegs(),cnt={};
   segs.forEach(g=>{const x=eff(g,list);cnt[x]=(cnt[x]||0)+1});
   const todo=segs.filter(g=>{const x=eff(g,list);return x!=='-'&&cnt[x]===1&&!EX.has(x)&&!BG.done[g.s]});
-  if(!todo.length)return S.textContent='אין מה לשמור. בדוק דילוגים, כפילויות ומבחנים קיימים';
+  if(!todo.length)return S.textContent='אין מה לשמור. שייך תלמידים למבחנים (מבחן בלי תלמיד לא נשמר), ובדוק כפילויות ומבחנים קיימים';
   const ns=todo.filter(g=>{const v=BG.sc[g.s];return v===undefined||v===''}).length;
   if(ns&&!confirm(`ל-${ns} מבחנים לא הוזן ציון. אפשר להוסיף ציונים אחר כך בלשונית "ציונים". לשמור בכל זאת?`))return;
   let src;
