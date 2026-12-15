@@ -71,7 +71,7 @@ const V=h=>{$('v').innerHTML=h};
 const kind=k=>k==='test'?'מבחן':'בוחן';
 let me,studs=[],cls=[],TL=[],CR=[];
 const pct=r=>r.score==null?null:r.score/(r.max_score||100)*100;
-const col=r=>{const p=pct(r);return p==null?'':p>=80?'var(--g)':p>=60?'var(--y)':'var(--r)'};
+const col=r=>{const p=pct(r);return p==null?'':p>=80?'var(--sg)':p>=60?'var(--sy)':'var(--sr)'};
 
 async function call(body){
   const {data,error}=await sb.functions.invoke('school',{body});
@@ -430,7 +430,7 @@ function showC(){
   const rows=L.map((s,i)=>{
     const r=CR.find(x=>x.student_id===s.id&&x.title===t),mx=r&&r.max_score&&r.max_score!==100?r.max_score:100;
     return `<div class="cr${i<half?' c1':''}"><span class="nm" title="${esc(s.full_name)}">${esc(s.full_name)}</span>
-    <input class="si" type="number" min="0" max="100" step="any" dir="ltr" value="${r&&r.score!=null?r.score:''}" style="color:${r?col(r):''}" onchange="saveSc('${s.id}',this)" onkeydown="siKey(event,this)"><span class="m" style="white-space:nowrap">/${mx}</span><span id="ss${s.id}" class="m" style="min-width:3.2em;font-size:.78rem"></span>
+    <span class="m" dir="ltr" style="white-space:nowrap">/${mx}</span><input class="si" type="number" min="0" max="100" step="any" dir="ltr" value="${r&&r.score!=null?r.score:''}" style="color:${r?col(r):''}" onchange="saveSc('${s.id}',this)" onkeydown="siKey(event,this)"><span id="ss${s.id}" class="m" style="min-width:3.2em;font-size:.78rem"></span>
     <span class="np bt">${r&&r.file_path?`<button class="g sm" onclick="openF('${esc(r.file_path)}')">צפייה</button>`:''}${r?`<button class="g sm" title="מחיקת המבחן והציון של התלמיד הזה" onclick="delRes('${s.id}')">הסר מבחן</button>`:''}</span></div>`}).join('');
   $('rl').innerHTML=`<div class="card"><div class="row"><b>${esc(t)}</b><span class="m" id="cav"></span></div>
   <p class="m" style="margin:4px 0 8px">אפשר להקליד או לתקן ציון ישירות. הוא נשמר אוטומטית, ו-Enter עובר לתלמיד הבא.</p><div class="cg" style="grid-template-rows:repeat(${Math.ceil(L.length/2)},auto)">${rows}</div></div>`;
