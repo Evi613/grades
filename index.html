@@ -629,7 +629,11 @@ function stTab(){
     <div class="sg">${[L.slice(0,Math.ceil(L.length/2)),L.slice(Math.ceil(L.length/2))].map(P=>`<table><tr><th>שם משתמש</th><th>שם</th><th>מצב</th><th class="np"></th></tr>
     ${P.map(s=>`<tr><td><bdi dir="ltr">${esc(s.username)}</bdi></td><td>${esc(s.full_name)}</td><td>${s.must_change?'ממתין':'פעיל'}</td><td class="np"><button class="g" onclick="rst('${s.id}')">איפוס</button> <button class="g" onclick="renS('${s.id}')">עריכה</button> <button class="g" onclick="delS('${s.id}')">מחיקה</button></td></tr>`).join('')}</table>`).join('')}</div></details>`}).join('');
   $('t').innerHTML=`<div class="card np"><b>גיבוי למחשב</b><p class="m">מוריד קובץ ZIP עם כל הציונים (Excel), רשימת התלמידים וכל קובצי ה-PDF. ללא סיסמאות. שמור רק במחשב אישי.</p><button onclick="backup()">הורד גיבוי</button> <span id="bk" class="m"></span></div>
-  <details class="card np"><summary>ייבוא תלמידים</summary><p class="m">אפשר להדביק ישירות מ-Excel: שלוש עמודות — מספר, שם מלא, כיתה (שורות כותרת מדולגות). או CSV: username,full_name,class_name</p>
+  <details class="card np"><summary>ייבוא תלמידים</summary><p class="m">בוחרים כיתה ומדביקים את שמות התלמידים, שם אחד בשורה (אפשר להעתיק עמודה מ-Excel). שמות המשתמש נוצרים אוטומטית לפי הכיתה (ט' 09, י' 10, יא' 11, יב' 12) ומספור רץ שממשיך מהאחרון.</p>
+  <label>כיתה<select id="ic" onchange="impPrev()">${clsOpts("יא'")}</select></label>
+  <label>שמות התלמידים<textarea id="inm" rows="6" oninput="impPrev()" placeholder="כהן יוסי&#10;לוי דנה"></textarea></label>
+  <div class="m" id="ipv"></div><div class="e" id="ier"></div><button onclick="impN()">צור חשבונות</button></details>
+  <details class="card np"><summary>ייבוא מתקדם (CSV)</summary><p class="m">אפשר להדביק ישירות מ-Excel: שלוש עמודות — מספר, שם מלא, כיתה (שורות כותרת מדולגות). או CSV: username,full_name,class_name</p>
   <input id="cf" type="file" accept=".csv,text/csv"><label>או הדבק כאן<textarea id="ct" rows="4" dir="ltr"></textarea></label>
   <div class="e" id="er"></div><button onclick="imp()">ייבא</button></details>
   <details class="card np"><summary>שינוי שם כיתה</summary><p class="m">משנה את שם הכיתה לכל התלמידים בה (למשל בתחילת שנה חדשה). שמות המשתמש לא משתנים, אלא אם ממלאים תחילית (למשל 11 ← 12: מ-11-01 ל-12-01. לשמות בלי תחילית כמו 01: משאירים את הנוכחית ריקה וממלאים רק חדשה, 11, ואז 01 הופך ל-11-01). הסיסמאות נשארות.</p>
@@ -637,7 +641,7 @@ function stTab(){
   <div class="two"><label>תחילית נוכחית (ריק = אין תחילית)<input id="pf" dir="ltr" placeholder="11"></label><label>תחילית חדשה<input id="pt" dir="ltr" placeholder="12"></label></div>
   <button onclick="renC()">שנה</button></details>
   <details class="card np"><summary>הוספת תלמיד</summary>
-  <div class="two"><label>כיתה<input id="ac" list="cl" placeholder="יא'"><datalist id="cl">${cls.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></label><label>שם משתמש<input id="au" value="${nextU()}" dir="ltr"></label></div>
+  <div class="two"><label>כיתה<select id="ac" onchange="$('au').value=nextUC(this.value)">${clsOpts("יא'")}</select></label><label>שם משתמש<input id="au" value="${nextUC("יא'")}" dir="ltr"></label></div>
   <label>שם מלא<input id="an"></label><div class="e" id="er2"></div><button onclick="addS()">הוסף</button></details>
   <div class="row np" style="margin:14px 0 4px"><b>תלמידים (${studs.length})</b><button class="g" onclick="printAll()">הדפסה</button></div>${grp}`;
   $('cf').onchange=async e=>{$('ct').value=await e.target.files[0].text()};
@@ -703,7 +707,34 @@ async function rst(id){
   const r=await call({action:'reset_password',user_id:id});
   alert(r.err?'שגיאה: '+r.err:'הסיסמה אופסה. התלמיד יבחר סיסמה חדשה בכניסה הבאה.');
   adminView('st');
-}const nextU=()=>String(Math.max(0,...studs.map(s=>parseInt(s.username,10)||0))+1).padStart(2,'0');
+}const CLS=["ט'","י'","יא'","יב'"],PFX={"ט'":'09',"י'":'10',"יא'":'11',"יב'":'12'};
+const clsOpts=d=>[...CLS,...cls.filter(c=>!CLS.includes(c))].map(c=>`<option ${c===d?'selected':''}>${esc(c)}</option>`).join('');
+function nextN(c,n){
+  const p=PFX[c];
+  if(!p)return null;
+  let m=0;studs.forEach(s=>{if(s.username.startsWith(p+'-'))m=Math.max(m,parseInt(s.username.slice(p.length+1),10)||0)});
+  return Array.from({length:n},(_,i)=>`${p}-${String(m+i+1).padStart(2,'0')}`);
+}
+const nextUC=c=>{const r=nextN(c,1);return r?r[0]:String(Math.max(0,...studs.map(s=>parseInt(s.username,10)||0))+1).padStart(2,'0')};
+const impNames=()=>$('inm').value.split(/\r?\n/).map(l=>{const c=l.split('\t').map(x=>x.trim().replace(/^\d+[.)\-]?\s+/,'')).filter(x=>/[א-ת]/.test(x));return (c[0]||'').replace(/\s+/g,' ')}).filter(Boolean);
+function impPrev(){
+  const n=impNames(),c=$('ic').value,u=nextN(c,n.length);
+  $('ipv').textContent=!n.length?'':u?`ייווצרו ${n.length} תלמידים: ${u[0]}${n.length>1?' עד '+u[n.length-1]:''}`:'לכיתה הזו אין תחילית קבועה, השתמש בייבוא מתקדם';
+}
+async function impN(){
+  const E=$('ier'),n=impNames(),c=$('ic').value,u=nextN(c,n.length);
+  if(!n.length)return E.textContent='לא הוזנו שמות';
+  if(!u)return E.textContent='לכיתה הזו אין תחילית קבועה';
+  const dup=n.filter(x=>studs.some(s=>s.class_name===c&&s.full_name===x));
+  if(dup.length&&!confirm('כבר קיימים בכיתה: '+dup.join(', ')+'\nליצור בכל זאת?'))return;
+  if(!confirm(`ליצור ${n.length} חשבונות בכיתה ${c}? (${u[0]}${n.length>1?' עד '+u[n.length-1]:''})`))return;
+  E.textContent='מייבא...';
+  const r=await call({action:'create_students',students:n.map((x,i)=>({username:u[i],full_name:x,class_name:c}))});
+  if(r.err)return E.textContent='שגיאה: '+r.err;
+  const k=r.data.skipped;
+  alert(`נוצרו ${r.data.created.length} חשבונות. דולגו ${k.length}.`+(k.length?'\n'+k.map(x=>x.username+': '+x.reason).join('\n'):''));
+  adminView('st');
+}
 async function renC(){
   const a=$('rc').value,b=$('rn').value.trim();
   if(!a||!b)return;
