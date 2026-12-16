@@ -2,6 +2,12 @@
 <html lang="he" dir="rtl">
 <head>
 <meta name="color-scheme" content="light dark">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0f766e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>הציונים והמבחנים שלי</title>
@@ -62,6 +68,8 @@ th,td{text-align:start;padding:7px 6px;border-bottom:1px solid var(--line)}
 <div id="v"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
 <script>
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+
 const SB_URL='https://uwopiauufspduysnbmwa.supabase.co';
 const SB_KEY='sb_publishable_Qu9Q5LK0AsafiM72o01faw__ieSevgE';
 const DOMAIN='school.example.com';
