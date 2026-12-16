@@ -526,6 +526,92 @@ async function bgrTab(){
   if(!BCL().includes(BC))BC=BCL()[0]||'';
   bgrDraw();
 }
+/* ---- Excel export for bagrut (uses ExcelJS) ---- */
+function bxlsx(EJ,L,className){
+  const wb=new EJ.Workbook();wb.creator='מערכת ציונים';
+  const ws=wb.addWorksheet('בגרויות '+className,{views:[{rightToLeft:true,state:'frozen',xSplit:2,ySplit:3}],pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
+  const col=n=>{let s='';while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
+  const NS=BS.length,KLc=3+NS*3,CUc=KLc+1,LASTC=CUc,R0=4,RL=R0+L.length-1;
+  const thin={style:'thin',color:{argb:'FF000000'}},med={style:'medium',color:{argb:'FF000000'}};
+  const FILL=c=>({type:'pattern',pattern:'solid',fgColor:{argb:c}});
+  ws.getColumn(1).width=22;ws.getColumn(2).width=7;
+  for(let c=3;c<=KLc;c++)ws.getColumn(c).width=9;
+  ws.getColumn(CUc).width=11;
+  // title
+  ws.mergeCells(1,1,1,LASTC);
+  const t=ws.getCell(1,1);t.value=`כיתה ${className} - ציוני בגרות`;t.font={bold:true,size:16};t.alignment={horizontal:'right',vertical:'middle'};ws.getRow(1).height=26;
+  // headers
+  const H=(r,c,v,fill)=>{const x=ws.getCell(r,c);x.value=v;x.font={bold:true,size:11};x.alignment={horizontal:'center',vertical:'middle',wrapText:true};x.border={top:thin,bottom:thin,left:thin,right:thin};if(fill)x.fill=FILL(fill)};
+  ws.mergeCells(2,1,3,1);H(2,1,'שם התלמיד');
+  ws.mergeCells(2,2,3,2);H(2,2,'רמה (יח"ל)');
+  BS.forEach((k,i)=>{const c=3+i*3;ws.mergeCells(2,c,2,c+2);H(2,c,k);for(let j=0;j<3;j++)ws.getCell(2,c+j).border={top:med,bottom:thin,left:j?thin:med,right:j<2?thin:med};H(3,c,'מגן');H(3,c+1,'בחינה');H(3,c+2,'סופי','FFF4B084')});
+  ws.mergeCells(2,KLc,3,KLc);H(2,KLc,'קלסר','FFF4B084');
+  ws.mergeCells(2,CUc,3,CUc);H(2,CUc,'ציון סופי כרגע','FFF4B084');
+  ws.getRow(3).height=20;
+  // data
+  L.forEach((s,idx)=>{
+    const r=R0+idx,rec=BD[s.id]||{level:null,data:{}},d=rec.data;
+    const nm=ws.getCell(r,1);nm.value=s.full_name;nm.font={bold:true};nm.alignment={horizontal:'right'};nm.border={top:thin,bottom:thin,left:thin,right:med};
+    const lv=ws.getCell(r,2);lv.value=rec.level||null;lv.alignment={horizontal:'center'};lv.font={bold:true};lv.border={top:thin,bottom:thin,left:thin,right:thin};
+    BS.forEach((k,i)=>{
+      const c=3+i*3,x=d[k]||{},a=col(c),b=col(c+1);
+      ws.getCell(r,c).value=x.m??null;ws.getCell(r,c+1).value=x.e??null;
+      const fc=ws.getCell(r,c+2);
+      if(x.f!=null)fc.value=x.f;
+      else{const res=bfin(d,k);fc.value={formula:`IF(AND(ISNUMBER(${a}${r}),ISNUMBER(${b}${r})),ROUND(0.3*${a}${r}+0.7*${b}${r},0),"")`,result:res==null?'':res}}
+      for(let j=0;j<3;j++){const cc=ws.getCell(r,c+j);cc.alignment={horizontal:'center'};cc.font={bold:true};cc.border={top:thin,bottom:thin,left:j?thin:med,right:j<2?thin:med}}
+    });
+    const kc=ws.getCell(r,KLc);kc.value=(d.KL&&d.KL.f)??null;
+    // current
+    const F=k=>`${col(3+BS.indexOf(k)*3+2)}${r}`,B=`$B${r}`,KL=`${col(KLc)}${r}`;
+    const N=x=>`N(${x})`,I=x=>`IF(ISNUMBER(${x}),1,0)`;
+    const sum=`IF(${B}=3,0.27*${N(F('A'))},0)+IF(OR(${B}=3,${B}=4),0.27*${N(F('C'))},0)+IF(OR(${B}=4,${B}=5),0.27*${N(F('E'))},0)+IF(${B}=5,0.27*${N(F('G'))},0)+0.2*${N(F('COBE'))}+0.26*${N(KL)}`;
+    const cnt=`IF(${B}=3,${I(F('A'))},0)+IF(OR(${B}=3,${B}=4),${I(F('C'))},0)+IF(OR(${B}=4,${B}=5),${I(F('E'))},0)+IF(${B}=5,${I(F('G'))},0)+${I(F('COBE'))}+${I(KL)}`;
+    const q=bcur(rec);
+    ws.getCell(r,CUc).value={formula:`IF(OR(${B}=3,${B}=4,${B}=5),IF(${cnt}=0,"",ROUND(${sum},0)),"")`,result:q&&q.n?q.v:''};
+    for(const c of [KLc,CUc]){const cc=ws.getCell(r,c);cc.alignment={horizontal:'center'};cc.font={bold:true};cc.border={top:thin,bottom:thin,left:med,right:med}}
+    ws.getRow(r).height=19;
+  });
+  // validation: level 3/4/5
+  for(let r=R0;r<=RL;r++)ws.getCell(r,2).dataValidation={type:'list',allowBlank:true,formulae:['"3,4,5"']};
+  // conditional formatting per subject block
+  const sty=(bg,fg)=>({fill:{type:'pattern',pattern:'solid',bgColor:{argb:bg}},font:{color:{argb:fg||'FF000000'},bold:true}});
+  const GRN='FF92D050',YEL='FFFFFF00',RED='FFFF0000',BLU='FF00B0F0';
+  const on={A:`OR($B${R0}="",$B${R0}=3)`,C:`OR($B${R0}="",$B${R0}=3,$B${R0}=4)`,E:`OR($B${R0}="",$B${R0}=4,$B${R0}=5)`,G:`OR($B${R0}="",$B${R0}=5)`,COBE:'TRUE',KL:'TRUE'};
+  const blocks=[...BS.map((k,i)=>[k,3+i*3,5+i*3]),['KL',KLc,KLc],['COBE_CUR',CUc,CUc]];
+  if(L.length)blocks.forEach(([k,c1,c2])=>{
+    const ref=`${col(c1)}${R0}:${col(c2)}${RL}`,tl=`${col(c1)}${R0}`,o=on[k]||'TRUE';
+    ws.addConditionalFormatting({ref,rules:[
+      {type:'expression',priority:1,formulae:[`NOT(${o})`],style:{font:{color:{argb:'FFA6A6A6'},bold:false}}},
+      {type:'expression',priority:2,formulae:[`AND(${o},ISNUMBER(${tl}),${tl}>=80)`],style:sty(GRN)},
+      {type:'expression',priority:3,formulae:[`AND(${o},ISNUMBER(${tl}),${tl}>=60,${tl}<80)`],style:sty(YEL)},
+      {type:'expression',priority:4,formulae:[`AND(${o},ISNUMBER(${tl}),${tl}<60)`],style:sty(RED)},
+      {type:'expression',priority:5,formulae:[`AND(${o},${tl}<>"",NOT(ISNUMBER(${tl})))`],style:sty(BLU)}
+    ]});
+  });
+  // legend
+  const lr=RL+2;
+  ws.mergeCells(lr,1,lr,LASTC);
+  const lg=ws.getCell(lr,1);lg.alignment={horizontal:'right',wrapText:true,vertical:'top'};lg.font={size:10,color:{argb:'FF555555'}};
+  lg.value='סופי = 30% מגן + 70% בחינה (אפשר להקליד ציון סופי ידני במקום הנוסחה). ציון סופי כרגע: קלסר 26%, COBE 20%, כל אחת משתי הבחינות 27%, לפי הרמה (3: A+C, 4: C+E, 5: E+G). מקצוע שאינו שייך לרמה מופיע באפור ואינו נספר. אפשר לכתוב טקסט כמו "לא ניגש" או "חשד".';
+  ws.getRow(lr).height=48;
+  return wb;
+}
+async function bXls(){
+  const B=$('bgrs');B.textContent='מכין קובץ...';
+  try{
+    await loadS('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js');
+    const L=studs.filter(s=>s.class_name===BC).sort((a,b)=>a.username.localeCompare(b.username));
+    const wb=bxlsx(ExcelJS,L,BC);
+    const buf=await wb.xlsx.writeBuffer();
+    const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+    a.download=`bagrut-${BC}-${new Date().toISOString().slice(0,10)}.xlsx`;
+    document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    B.textContent='הקובץ הורד ✓';
+  }catch(e){B.textContent='שגיאה: '+(e.message||e)}
+}
+
 const BCL=()=>['יא','יב'].filter(c=>cls.includes(c));
 function bcell(s,k,f,first){
   return `<td class="${first?'gs':''}"><input data-s="${s.id}" data-k="${k}" data-f="${f}" onchange="bSet(this)" onfocus="this.select()" onkeydown="bKey(event,this)" autocomplete="off"></td>`;
@@ -535,7 +621,7 @@ function bgrDraw(){
   const rows=L.map(s=>`<tr><td class="sn">${esc(s.full_name)}</td>
     <td><select onkeydown="bKey(event,this)" onchange="bLv('${s.id}',this)" data-lv="${s.id}"><option value="">—</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select></td>
     ${BS.map(k=>bcell(s,k,'m',1)+bcell(s,k,'e')+bcell(s,k,'f')).join('')}${bcell(s,'KL','f',1)}<td class="bc" id="bc-${s.id}"></td><td><button class="g sm" title="מחק את כל הציונים של התלמיד" onclick="bClr('${s.id}')">✕</button></td></tr>`).join('');
-  $('t').innerHTML=`<div class="card np"><div class="hf"><label class="f1">כיתה<select onchange="BC=this.value;bgrDraw()">${['יא','יב'].map(c=>`<option ${c===BC?'selected':''}>${c}</option>`).join('')}</select></label><span class="m" id="bgrs"></span></div>
+  $('t').innerHTML=`<div class="card np"><div class="hf"><label class="f1">כיתה<select onchange="BC=this.value;bgrDraw()">${['יא','יב'].map(c=>`<option ${c===BC?'selected':''}>${c}</option>`).join('')}</select></label><button class="g" onclick="bXls()">הורד Excel לכיתה</button><span class="m" id="bgrs"></span></div>
 
   <p class="m">רמה קובעת אילו מקצועות נספרים (3: A+C, 4: C+E, 5: E+G, ועוד COBE וקלסר). ציון סופי מחושב אוטומטית (30% מגן, 70% בחינה) ואפשר לדרוס אותו בהקלדה, וניקוי התא מחזיר לחישוב. אפשר לכתוב טקסט כמו "לא ניגש" או "חשד". "כרגע" = סכום משוקלל של מה שכבר קיים (קלסר 26%, COBE 20%, כל בחינה 27%).</p></div>
   <div class="card bgw"><table class="bgt"><thead><tr><th rowspan="2" class="sn">תלמיד</th><th rowspan="2">רמה</th>${BS.map(k=>`<th colspan="3" class="gs">${k}</th>`).join('')}<th rowspan="2" class="gs">קלסר</th><th rowspan="2" class="gs">כרגע</th><th rowspan="2"></th></tr>
